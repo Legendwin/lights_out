@@ -13,19 +13,19 @@ A top-down 2D stealth and escape game set in the dark, built in **Godot 4** with
 ---
 
 ## Core Features
-* **Custom Lighting Shader:** Explicit `ambient + sum(diffuse * attenuation)` formula implemented with normal maps and documented in code[cite: 14].
-* **2D Ray-Casted Shadows:** Real-time visibility polygons cast against walls and occluders[cite: 14].
-* **Smart Guard AI:** Patrols with vision cones that detect players based on calculated surface illumination[cite: 14].
-* **5+ Cooperative Levels:** Multi-level progression featuring keys, doors, and objectives for 2-player local co-op on one screen[cite: 14].
-* **Diagnostics & Settings:** Live ambient light slider and a light-count stress test displaying real-time FPS[cite: 14].
+* **Custom Lighting Shader:** Explicit `ambient + sum(diffuse * attenuation)` formula implemented with normal maps and documented in code.
+* **2D Ray-Casted Shadows:** Real-time visibility polygons cast against walls and occluders.
+* **Smart Guard AI:** Patrols with vision cones that detect players based on calculated surface illumination.
+* **5+ Cooperative Levels:** Multi-level progression featuring keys, doors, and objectives for 2-player local co-op on one screen.
+* **Diagnostics & Settings:** Live ambient light slider and a light-count stress test displaying real-time FPS.
 * **Custom Art & Audio:** Original top-down sprites (Krita), normal maps (Laigter), and sound effects (Audacity).
 
 ---
 
 ## Tools & Tech Stack
-* **Game Engine:** Godot 4 (Standard build — GDScript & Godot Shading Language)[cite: 2, 14]
+* **Game Engine:** Godot 4 (Standard build — GDScript & Godot Shading Language)
 * **2D Art & Sprites:** Krita
-* **Normal Maps:** Laigter[cite: 14]
+* **Normal Maps:** Laigter
 * **Audio Editing:** Audacity
 * **Version Control:** Git + GitHub
 
@@ -57,22 +57,22 @@ lights_out_godot/
 
 ## Getting Started (For Team Members)
 
-1. **Install Required Tools:** Ensure you are running the agreed stable build of **Godot 4** across all machines[cite: 1, 2].
+1. **Install Required Tools:** Ensure you are running the agreed stable build of **Godot 4** across all machines.
 2. **Clone the Repository:**
    ```bash
    git clone <your-repo-url>
    cd lights_out
    ```
-3. **Create a Feature Branch:** Never commit directly to `main`. Branch off an updated `main`[cite: 1]:
+3. **Create a Feature Branch:** Never commit directly to `main`. Branch off an updated `main`
    ```bash
    git checkout main
    git pull origin main
    git checkout -b feat/your-feature-name
    ```
 4. **Open in Godot 4:** Launch Godot 4, click **Import**, and select `project.godot`.
-5. **Commit & Pull Request:** Commit small, tested changes frequently and open a Pull/Merge Request into `main` when ready[cite: 1].
+5. **Commit & Pull Request:** Commit small, tested changes frequently and open a Pull/Merge Request into `main` when ready.
 
 ---
 
 ## Academic Integrity & AI Declaration
-All core graphics algorithms, custom shaders, ray-casting visibility logic, and game artwork are original work created by the group[cite: 2]. Any use of AI tools for concept explanation or debugging is documented in the project's **AI-Use Declaration** inside the final report and weekly build diary[cite: 2].
+All core graphics algorithms, custom shaders, ray-casting visibility logic, and game artwork are original work created by the group. Any use of AI tools for concept explanation or debugging is documented in the project's **AI-Use Declaration** inside the final report and weekly build diary.
