@@ -1,0 +1,59 @@
+[gd_scene format=3 uid="uid://ckxb3768qwhq3"]
+
+[ext_resource type="Script" uid="uid://cqt1p2f4d15hc" path="res://scripts/start_screen.gd" id="1_aqjl8"]
+
+[node name="Control" type="Control" unique_id=1963463894]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_aqjl8")
+
+[node name="Background" type="ColorRect" parent="." unique_id=1931899061]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.06666667, 0.09803922, 0.13725491, 1)
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=262443430]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -166.0
+offset_top = -97.5
+offset_right = 166.0
+offset_bottom = 97.5
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CenterContainer" unique_id=1287978987]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TitleLabel" type="Label" parent="CenterContainer/VBoxContainer" unique_id=1771382211]
+layout_mode = 2
+theme_override_font_sizes/font_size = 42
+text = "LIGHTS OUT"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="CenterContainer/VBoxContainer" unique_id=1351925247]
+layout_mode = 2
+text = "2D Stealth & Dynamic Lighting"
+horizontal_alignment = 1
+
+[node name="PlayButton" type="Button" parent="CenterContainer/VBoxContainer" unique_id=2011256680]
+custom_minimum_size = Vector2(220, 46)
+layout_mode = 2
+text = "PLAY"
+
+[node name="ControlsLabel" type="Label" parent="CenterContainer/VBoxContainer" unique_id=1880102391]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "WASD / Arrows: Move   •   Shift: Sprint   •   R: Retry"
+horizontal_alignment = 1

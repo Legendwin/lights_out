@@ -1,24 +1,41 @@
 # Lights Out — CSSD 315 Computer Graphics (Brief 12)
 
-A top-down 2D stealth and escape game set in the dark, built in **Godot 4** with local **2-player co-op** on a single screen. Players navigate dark environments using cone torches while avoiding guards whose detection depends on how brightly the players are illuminated.
+A top-down 2D stealth and escape game set in the dark, built in **Godot 4**. The target design is local **2-player co-op** on a single screen, where players use cone torches to avoid guards whose detection depends on how brightly the players are lit.
+
+> This README separates what is **built** from what is **planned**. Update the tables as work lands.
 
 ---
 
-## Course Concepts Implemented
-* **Illumination & Shading:** Custom lighting shader combining ambient light + sum of Lambert diffuse lighting with distance attenuation using normal-mapped sprites.
-* **Light Sources:** Player cone spotlights (torches), flickering point lamps, and pulsing coloured alarm lights.
-* **2D Shadows & Visibility:** 2D shadows generated via visibility polygons using ray casting against walls.
-* **Light-Based Stealth Detection:** Guard vision cones paired with dynamic light-level computation at each player's position.
+## Run
+Open `project.godot` in the **Standard** build of Godot 4.7.x (the same version on every machine) and press **F5**. The main scene is `scenes/levels/guard_ai_demo.tscn`.
+To test lighting on its own, open `scenes/lighting/lighting_test.tscn` and press **F6**.
+
+## Controls
+- WASD / Arrow keys: move
+- Shift: sprint (guards detect sprinting more quickly)
+- R: retry the current level
+- Enter: continue after completing a level
 
 ---
 
-## Core Features
-* **Custom Lighting Shader:** Explicit `ambient + sum(diffuse * attenuation)` formula implemented with normal maps and documented in code.
-* **2D Ray-Casted Shadows:** Real-time visibility polygons cast against walls and occluders.
-* **Smart Guard AI:** Patrols with vision cones that detect players based on calculated surface illumination.
-* **5+ Cooperative Levels:** Multi-level progression featuring keys, doors, and objectives for 2-player local co-op on one screen.
-* **Diagnostics & Settings:** Live ambient light slider and a light-count stress test displaying real-time FPS.
-* **Custom Art & Audio:** Original top-down sprites (Krita), normal maps (Laigter), and sound effects (Audacity).
+## Status against the brief
+
+| Brief requirement | Status |
+|---|---|
+| 1. Own lighting shader (ambient + Σ diffuse × attenuation, normal maps) | In progress: `shaders/custom_lighting.gdshader` exists and is being debugged |
+| 2. Light types: player torch (spot), flickering lamps, pulsing alarm light | Not started |
+| 3. 2D shadows from visibility polygons (ray casting) | In progress: `scripts/visibility_raycaster.gd` works in `lighting_test.tscn`; not yet used in the game |
+| 4. Guards with vision cones; detection depends on light level at the player | Guard cones, patrol, chase and detection meter built; light-level input is a placeholder (`_get_target_light_level`) |
+| 5. At least 5 levels with keys, doors, objectives; 2-player co-op | 3 levels with exits built (single player); keys, doors, levels 4–5 and co-op not started |
+| 6. Ambient slider and light-count stress test with FPS | Not started |
+| 7. Art (sprites + normal maps) and sound | Sprites and normal maps for 3 characters exist; in-game art is placeholder shapes; audio not started |
+
+## Levels (current)
+1. The Training Grounds — 1 guard, simple patrol, fewer obstacles.
+2. The Shadow Fortress — 2 guards, more walls, faster detection and chasing.
+3. The Forbidden Castle — 3 guards, complex corridors, longer vision and faster pursuit.
+
+Reach the green exit to complete a level. Completing a level unlocks the next one. Progress is saved locally in `user://lights_out_progress.cfg`.
 
 ---
 
@@ -34,36 +51,33 @@ A top-down 2D stealth and escape game set in the dark, built in **Godot 4** with
 ## Project Folder Structure
 
 ```text
-lights_out_godot/
+lights_out/
 ├── project.godot
 ├── README.md
 ├── .gitignore
 ├── .gitattributes
 ├── assets/
-│   ├── sprites/        # Diffuse sprites painted in Krita (players, guards, walls, props)
+│   ├── sprites/        # Diffuse sprites painted in Krita
 │   ├── normals/        # Normal maps generated in Laigter (matching sprite names & dimensions)
-│   └── audio/          # Sound effects edited in Audacity (footsteps, alarms, doors, alerts)
+│   └── audio/          # Sound effects (planned)
 ├── scenes/
-│   ├── player/         # Co-op player scenes and spotlight torch setup
-│   ├── guards/         # Guard patrol and vision-cone scenes
-│   ├── lighting/       # Flickering lamps, pulsing alarm lights, visibility polygon nodes
-│   ├── levels/         # 5+ playable levels with keys, doors, and objectives
-│   └── ui/             # Ambient light slider, light-count FPS stress test, HUD & menus
-├── scripts/            # GDScript controllers, light-level calculation, ray-casting helpers
-└── shaders/            # Custom .gdshader files (ambient + diffuse + attenuation)
+│   ├── levels/         # Playable level scene(s)
+│   └── lighting/       # Lighting and visibility-polygon test scene
+├── scripts/            # GDScript: guard AI, player, level manager, ray-casting
+└── shaders/            # Custom .gdshader files
 ```
 
 ---
 
 ## Getting Started (For Team Members)
 
-1. **Install Required Tools:** Ensure you are running the agreed stable build of **Godot 4** across all machines.
+1. **Install Required Tools:** Use the agreed stable **Standard** build of **Godot 4** on all machines.
 2. **Clone the Repository:**
    ```bash
    git clone <your-repo-url>
    cd lights_out
    ```
-3. **Create a Feature Branch:** Never commit directly to `main`. Branch off an updated `main`
+3. **Create a Feature Branch:** Never commit directly to `main`. Branch off an updated `main`:
    ```bash
    git checkout main
    git pull origin main
@@ -75,4 +89,4 @@ lights_out_godot/
 ---
 
 ## Academic Integrity & AI Declaration
-All core graphics algorithms, custom shaders, ray-casting visibility logic, and game artwork are original work created by the group. Any use of AI tools for concept explanation or debugging is documented in the project's **AI-Use Declaration** inside the final report and weekly build diary.
+The lighting shader, ray-casting visibility logic and other course algorithms are the group's own work. AI tools were used to explain concepts and to find and discuss bugs. Where AI wrote code (for example, guard behaviour fixes and level-manager cleanup), this is declared in the final report and the weekly build diary.

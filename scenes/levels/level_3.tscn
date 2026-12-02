@@ -1,0 +1,148 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/guards/guard.tscn" id="1_guard"]
+
+[sub_resource type="RectangleShape2D" id="Shape_wall"]
+size = Vector2(1, 1)
+
+[node name="Level3" type="Node2D"]
+metadata/level_name = "THE FORBIDDEN CASTLE"
+metadata/difficulty = "HARD"
+metadata/spawn = Vector2(80, 324)
+metadata/exit_rect = Rect2(1040, 520, 78, 82)
+
+[node name="SpawnPoint" type="Marker2D" parent="."]
+position = Vector2(80, 324)
+
+[node name="Walls" type="Node2D" parent="."]
+
+[node name="Wall1" type="ColorRect" parent="Walls"]
+offset_left = 190.0
+offset_top = 0.0
+offset_right = 220.0
+offset_bottom = 220.0
+color = Color(0.325, 0.38, 0.439, 1)
+
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall1"]
+position = Vector2(15, 110)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall1/StaticBody2D"]
+scale = Vector2(30, 220)
+shape = SubResource("Shape_wall")
+
+[node name="Wall2" type="ColorRect" parent="Walls"]
+offset_left = 190.0
+offset_top = 420.0
+offset_right = 220.0
+offset_bottom = 648.0
+color = Color(0.325, 0.38, 0.439, 1)
+
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall2"]
+position = Vector2(15, 114)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall2/StaticBody2D"]
+scale = Vector2(30, 228)
+shape = SubResource("Shape_wall")
+
+[node name="Wall3" type="ColorRect" parent="Walls"]
+offset_left = 390.0
+offset_top = 150.0
+offset_right = 420.0
+offset_bottom = 490.0
+color = Color(0.325, 0.38, 0.439, 1)
+
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall3"]
+position = Vector2(15, 170)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall3/StaticBody2D"]
+scale = Vector2(30, 340)
+shape = SubResource("Shape_wall")
+
+[node name="Wall4" type="ColorRect" parent="Walls"]
+offset_left = 580.0
+offset_top = 0.0
+offset_right = 610.0
+offset_bottom = 190.0
+color = Color(0.325, 0.38, 0.439, 1)
+
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall4"]
+position = Vector2(15, 95)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall4/StaticBody2D"]
+scale = Vector2(30, 190)
+shape = SubResource("Shape_wall")
+
+[node name="Wall5" type="ColorRect" parent="Walls"]
+offset_left = 580.0
+offset_top = 440.0
+offset_right = 610.0
+offset_bottom = 648.0
+color = Color(0.325, 0.38, 0.439, 1)
+
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall5"]
+position = Vector2(15, 104)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall5/StaticBody2D"]
+scale = Vector2(30, 208)
+shape = SubResource("Shape_wall")
+
+[node name="Wall6" type="ColorRect" parent="Walls"]
+offset_left = 770.0
+offset_top = 150.0
+offset_right = 800.0
+offset_bottom = 450.0
+color = Color(0.325, 0.38, 0.439, 1)
+
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall6"]
+position = Vector2(15, 150)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall6/StaticBody2D"]
+scale = Vector2(30, 300)
+shape = SubResource("Shape_wall")
+
+[node name="Wall7" type="ColorRect" parent="Walls"]
+offset_left = 930.0
+offset_top = 260.0
+offset_right = 1152.0
+offset_bottom = 290.0
+color = Color(0.325, 0.38, 0.439, 1)
+
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall7"]
+position = Vector2(111, 15)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall7/StaticBody2D"]
+scale = Vector2(222, 30)
+shape = SubResource("Shape_wall")
+
+[node name="Guards" type="Node2D" parent="."]
+
+[node name="Guard1" parent="Guards" instance=ExtResource("1_guard")]
+position = Vector2(300, 120)
+patrol_points = PackedVector2Array(300, 120, 300, 520)
+patrol_speed = 95.0
+chase_speed = 175.0
+view_distance = 250.0
+detection_rate = 0.8
+
+[node name="Guard2" parent="Guards" instance=ExtResource("1_guard")]
+position = Vector2(680, 110)
+patrol_points = PackedVector2Array(680, 110, 680, 520)
+patrol_speed = 100.0
+chase_speed = 185.0
+view_distance = 260.0
+detection_rate = 0.85
+
+[node name="Guard3" parent="Guards" instance=ExtResource("1_guard")]
+position = Vector2(860, 460)
+patrol_points = PackedVector2Array(860, 460, 1060, 460, 1060, 350, 860, 350)
+patrol_speed = 105.0
+chase_speed = 195.0
+view_distance = 260.0
+detection_rate = 0.9

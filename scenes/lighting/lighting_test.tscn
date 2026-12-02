@@ -2,21 +2,16 @@
 
 [ext_resource type="Script" uid="uid://bpvab5lnll3rp" path="res://scripts/visibility_raycaster.gd" id="1_22w8o"]
 [ext_resource type="Shader" uid="uid://by6b5ogipxy3w" path="res://shaders/custom_lighting.gdshader" id="2_7n3rd"]
-
-[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_7n3rd"]
+[ext_resource type="Texture2D" uid="uid://resu0yev7kyb" path="res://assets/normals/south-west_n.png" id="3_umvty"]
+[ext_resource type="Texture2D" uid="uid://bmeq50cvbgucw" path="res://assets/sprites/south-west.png" id="4_5aja8"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_22w8o"]
+render_priority = 0
 shader = ExtResource("2_7n3rd")
-shader_parameter/normal_tex = SubResource("NoiseTexture2D_7n3rd")
-shader_parameter/ambient_color = Color(0.08, 0.08, 0.12, 1)
-shader_parameter/light_radius = 250.0
 
-[sub_resource type="Gradient" id="Gradient_22w8o"]
-
-[sub_resource type="GradientTexture2D" id="GradientTexture2D_22w8o"]
-gradient = SubResource("Gradient_22w8o")
-width = 128
-height = 128
+[sub_resource type="CanvasTexture" id="CanvasTexture_6dgov"]
+diffuse_texture = ExtResource("4_5aja8")
+normal_texture = ExtResource("3_umvty")
 
 [sub_resource type="Gradient" id="Gradient_5hqh5"]
 
@@ -28,22 +23,20 @@ fill = 1
 script = ExtResource("1_22w8o")
 
 [node name="ColorRect" type="ColorRect" parent="." unique_id=1326612459]
-offset_right = 1152.0
-offset_bottom = 648.0
+offset_left = 59.0
+offset_top = 1.0
+offset_right = 1211.0
+offset_bottom = 649.0
 color = Color(0.07058824, 0.08235294, 0.12156863, 1)
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1311503279]
 material = SubResource("ShaderMaterial_22w8o")
-position = Vector2(180, 120)
-scale = Vector2(4, 4)
-texture = SubResource("GradientTexture2D_22w8o")
+position = Vector2(361.88235, 233.85367)
+scale = Vector2(1.1884191, 1.4073933)
+texture = SubResource("CanvasTexture_6dgov")
 
 [node name="CanvasModulate" type="CanvasModulate" parent="." unique_id=196905931]
 color = Color(0.33333334, 0.33333334, 0.4, 1)
-
-[node name="PointLight2D" type="PointLight2D" parent="." unique_id=1249766824]
-energy = 1.5
-texture = SubResource("GradientTexture2D_i0t7e")
 
 [node name="VisibilityPolygon" type="Polygon2D" parent="." unique_id=953209340]
 color = Color(1, 0.9019608, 0.54901963, 0.4)
@@ -63,4 +56,9 @@ offset_right = 244.0
 offset_bottom = 500.0
 
 [node name="RayOrigin" type="Marker2D" parent="." unique_id=464780773]
-position = Vector2(510, 327)
+position = Vector2(356, 235)
+
+[node name="PointLight2D" type="PointLight2D" parent="RayOrigin" unique_id=1249766824]
+position = Vector2(-55, 2)
+energy = 1.5
+texture = SubResource("GradientTexture2D_i0t7e")

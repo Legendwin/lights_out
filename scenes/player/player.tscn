@@ -1,0 +1,38 @@
+[gd_scene format=3 uid="uid://bl6lbncrn54se"]
+
+[ext_resource type="Script" uid="uid://dg4spuhbas27n" path="res://scripts/stealth_player.gd" id="1_script"]
+[ext_resource type="Shader" uid="uid://by6b5ogipxy3w" path="res://shaders/custom_lighting.gdshader" id="2_shader"]
+[ext_resource type="Texture2D" uid="uid://dvdogdd0dbjwh" path="res://assets/sprites/south-east.png" id="3_diffuse"]
+[ext_resource type="Texture2D" uid="uid://bgcqk41v2r7rx" path="res://assets/normals/south-east_n.png" id="4_normal"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_player"]
+radius = 12.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_player"]
+render_priority = 0
+shader = ExtResource("2_shader")
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_player"]
+diffuse_texture = ExtResource("3_diffuse")
+normal_texture = ExtResource("4_normal")
+
+[node name="Player" type="CharacterBody2D" unique_id=915772089]
+position = Vector2(80, 43)
+collision_layer = 2
+script = ExtResource("1_script")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1137405714]
+shape = SubResource("CircleShape2D_player")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=2119301063]
+material = SubResource("ShaderMaterial_player")
+rotation = 2.443461
+scale = Vector2(0.4, 0.4)
+texture = SubResource("CanvasTexture_player")
+
+[node name="FlashlightOrigin" type="Marker2D" parent="." unique_id=188181787]
+position = Vector2(14, 0)
+
+[node name="FlashlightPolygon" type="Polygon2D" parent="." unique_id=143578548]
+position = Vector2(14, 0)
+color = Color(1, 1, 1, 0.19607843)
