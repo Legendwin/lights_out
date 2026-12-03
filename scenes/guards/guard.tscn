@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://bosent8r52vpx"]
 
-[ext_resource type="Script" uid="uid://c3sfc528k48el" path="res://scripts/guard_ai.gd" id="1_script"]
+[ext_resource type="Script" uid="uid://dhnr080bj5ok5" path="res://scripts/guard_ai.gd" id="1_script"]
 [ext_resource type="Shader" uid="uid://by6b5ogipxy3w" path="res://shaders/custom_lighting.gdshader" id="2_shader"]
 [ext_resource type="Texture2D" uid="uid://bmeq50cvbgucw" path="res://assets/sprites/south-west.png" id="3_diffuse"]
 [ext_resource type="Texture2D" uid="uid://resu0yev7kyb" path="res://assets/normals/south-west_n.png" id="4_normal"]
@@ -10,10 +10,10 @@ radius = 12.0
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_guard"]
 shader = ExtResource("2_shader")
-shader_parameter/normal_tex = ExtResource("4_normal")
 shader_parameter/ambient_color = Color(0.08, 0.08, 0.12, 1)
+shader_parameter/ambient_strength = 0.08
 shader_parameter/light_radius = 250.0
-shader_parameter/light_height = 60.0
+shader_parameter/surface_z_bias = 0.45
 
 [sub_resource type="CanvasTexture" id="CanvasTexture_guard"]
 diffuse_texture = ExtResource("3_diffuse")

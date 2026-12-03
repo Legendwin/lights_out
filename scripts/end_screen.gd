@@ -4,6 +4,7 @@ extends Control
 @onready var detail_label: Label = $CenterContainer/VBoxContainer/DetailLabel
 @onready var next_button: Button = $CenterContainer/VBoxContainer/NextLevelButton
 @onready var retry_button: Button = $CenterContainer/VBoxContainer/RetryButton
+@onready var congrats_label: Label = $CenterContainer/VBoxContainer/CongratsLabel
 @onready var menu_button: Button = $CenterContainer/VBoxContainer/MenuButton
 
 func _ready() -> void:
@@ -18,11 +19,18 @@ func _ready() -> void:
 		if GameFlow.has_next_level():
 			detail_label.text = "Level %d unlocked." % (level_num + 1)
 			next_button.visible = true
+			congrats_label.visible = false
 		else:
+			congrats_label.text = "CONGRATULATIONS — YOU HAVE WON
+			🎉🎉🎉"
+			congrats_label.add_theme_color_override("font_color", Color("#75ef9a"))
 			detail_label.text = "All levels completed!"
 			next_button.visible = false
+			retry_button.visible = false
 	else:
+		
 		title_label.text = "CAUGHT — LEVEL %d FAILED" % level_num
 		title_label.add_theme_color_override("font_color", Color("#ff6666"))
 		detail_label.text = "Stay out of guard vision cones and keep light levels low."
 		next_button.visible = false
+		congrats_label.visible = false

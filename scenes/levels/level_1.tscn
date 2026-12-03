@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://n0gm1bkulpum"]
 
+[ext_resource type="Script" uid="uid://bfuqw1yj6wlxr" path="res://scripts/coop_level_preview.gd" id="1_6iamk"]
 [ext_resource type="PackedScene" uid="uid://bosent8r52vpx" path="res://scenes/guards/guard.tscn" id="1_guard"]
 
 [sub_resource type="RectangleShape2D" id="Shape_wall"]
@@ -10,8 +11,8 @@ metadata/level_name = "THE TRAINING GROUNDS"
 metadata/difficulty = "EASY"
 metadata/spawn = Vector2(105, 330)
 metadata/coop_switch_pos = Vector2(500, 210)
-metadata/coop_door_rect = Rect2(595, 270, 22, 150)
-metadata/coop_switch_pos_2 = Vector2(870, 605)
+metadata/coop_door_rect = Rect2(561, 300, 32, 88)
+metadata/coop_switch_pos_2 = Vector2(870, 610)
 
 [node name="SpawnPoint" type="Marker2D" parent="." unique_id=1559189550]
 position = Vector2(105, 330)
@@ -142,3 +143,6 @@ patrol_speed = 85.0
 chase_speed = 150.0
 view_distance = 255.0
 detection_rate = 0.75
+
+[node name="CoopPreview" type="Node2D" parent="." unique_id=192669581]
+script = ExtResource("1_6iamk")

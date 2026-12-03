@@ -9,10 +9,20 @@ extends CharacterBody2D
 @export var ambient_light_level: float = 0.08
 @export var wall_collision_mask: int = 1
 @export var sprite_angle_offset: float = 0.0
+@export var exit_margin: float = 18.0
+@export var patrol_color: Color = Color("#ff5c5c")
+@export var suspicious_color: Color = Color("#ffaa33")
+@export var chase_color: Color = Color("#ff2424")
+@export var guard_body_radius: float = 14.0
+@export var sprite_brightness_boost: float = 2.0
+@export var enable_guard_footsteps: bool = true
+@export var guard_step_distance: float = 64.0
+@export var guard_hearing_radius: float = 420.0
 
 @onready var sprite: Node2D = get_node_or_null("Sprite2D")
 
 var target: Node2D = null
+var exit_zone: Rect2 = Rect2()
 var state: String = "PATROL"
 var detection: float = 0.0
 var patrol_index: int = 0
@@ -22,6 +32,7 @@ var _suspicious_timer: float = 0.0
 var _stuck_timer: float = 0.0
 var _last_pos: Vector2 = Vector2.ZERO
 var _cone_points: PackedVector2Array = PackedVector2Array()
+var _guard_step_dist: float = 0.0
 
 func _ready() -> void:
 	_last_pos = global_position
@@ -29,7 +40,9 @@ func _ready() -> void:
 		var dir := patrol_points[patrol_index] - global_position
 		if dir.length() > 1.0:
 			facing = dir.normalized()
+	_apply_guard_color()
 	_update_vision_cone()
+	_enable_additive_sprite(sprite)
 
 func _physics_process(delta: float) -> void:
 	var seen_player := _can_see_target()
@@ -59,20 +72,56 @@ func _physics_process(delta: float) -> void:
 	match state:
 		"CHASE":
 			if target != null and is_instance_valid(target):
-				_move_towards(target.global_position, chase_speed, delta)
+				_move_towards(_clamp_point_outside_exit(target.global_position), chase_speed, delta)
 			else:
 				state = "PATROL"
 		"SUSPICIOUS":
-			if global_position.distance_to(_last_seen_pos) > 10.0:
-				_move_towards(_last_seen_pos, patrol_speed * 0.9, delta)
+			var safe_seen := _clamp_point_outside_exit(_last_seen_pos)
+			if global_position.distance_to(safe_seen) > 10.0:
+				_move_towards(safe_seen, patrol_speed * 0.9, delta)
 			else:
 				velocity = Vector2.ZERO
 				move_and_slide()
 		_:
 			_patrol_step(delta)
 
+	_eject_from_exit_zone()
+	_apply_guard_color()
 	_update_vision_cone()
 	queue_redraw()
+
+func _get_blocked_exit_rect() -> Rect2:
+	if exit_zone.size == Vector2.ZERO:
+		return Rect2()
+	return exit_zone.grow(exit_margin)
+
+func _clamp_point_outside_exit(pt: Vector2) -> Vector2:
+	var blocked := _get_blocked_exit_rect()
+	if blocked.size == Vector2.ZERO or not blocked.has_point(pt):
+		return pt
+
+	var left_d := absf(pt.x - blocked.position.x)
+	var right_d := absf(blocked.end.x - pt.x)
+	var top_d := absf(pt.y - blocked.position.y)
+	var bottom_d := absf(blocked.end.y - pt.y)
+	var min_d := minf(minf(left_d, right_d), minf(top_d, bottom_d))
+
+	if min_d == left_d:
+		pt.x = blocked.position.x
+	elif min_d == right_d:
+		pt.x = blocked.end.x
+	elif min_d == top_d:
+		pt.y = blocked.position.y
+	else:
+		pt.y = blocked.end.y
+	return pt
+
+func _eject_from_exit_zone() -> void:
+	var blocked := _get_blocked_exit_rect()
+	if blocked.size == Vector2.ZERO or not blocked.has_point(global_position):
+		return
+	global_position = _clamp_point_outside_exit(global_position)
+	velocity = Vector2.ZERO
 
 func _patrol_step(delta: float) -> void:
 	if patrol_points.is_empty():
@@ -80,10 +129,10 @@ func _patrol_step(delta: float) -> void:
 		move_and_slide()
 		return
 
-	var dest := patrol_points[patrol_index]
+	var dest := _clamp_point_outside_exit(patrol_points[patrol_index])
 	if global_position.distance_to(dest) <= 8.0:
 		patrol_index = (patrol_index + 1) % patrol_points.size()
-		dest = patrol_points[patrol_index]
+		dest = _clamp_point_outside_exit(patrol_points[patrol_index])
 
 	_move_towards(dest, patrol_speed, delta)
 
@@ -96,16 +145,32 @@ func _move_towards(destination: Vector2, speed: float, delta: float) -> void:
 		return
 
 	var desired_dir := offset / distance
-	var move_dir := _steer_around_walls(desired_dir)
+	var move_dir := _steer_around_walls_and_exit(desired_dir)
 
 	facing = move_dir
 	if sprite != null:
 		sprite.rotation = facing.angle() + sprite_angle_offset
 
+	var prev_pos := global_position
 	velocity = move_dir * minf(speed, distance / maxf(delta, 0.001))
 	move_and_slide()
+	var moved := global_position.distance_to(prev_pos)
 
-	# If blocked against a wall with minimal progress, slide tangentially and advance patrol if stuck
+	if enable_guard_footsteps and moved > 0.25:
+		_guard_step_dist += moved
+		if _guard_step_dist >= guard_step_distance:
+			_guard_step_dist = 0.0
+			var vol_scale := 0.0
+			if target != null and is_instance_valid(target):
+				var d := global_position.distance_to(target.global_position)
+				if d < guard_hearing_radius:
+					var ratio := 1.0 - (d / guard_hearing_radius)
+					vol_scale = ratio * ratio * 0.65
+			if vol_scale > 0.03:
+				var sm := get_node_or_null("/root/SoundManager")
+				if sm != null and sm.has_method("play_footstep"):
+					sm.call("play_footstep", state == "CHASE", vol_scale)
+
 	if get_slide_collision_count() > 0 and velocity.length() < speed * 0.2:
 		var normal := get_slide_collision(0).get_normal()
 		var tangent := Vector2(-normal.y, normal.x)
@@ -130,7 +195,16 @@ func _move_towards(destination: Vector2, speed: float, delta: float) -> void:
 		_stuck_timer = 0.0
 	_last_pos = global_position
 
-func _steer_around_walls(desired_dir: Vector2) -> Vector2:
+func _would_enter_exit(dir: Vector2, feeler_dist: float) -> bool:
+	var blocked := _get_blocked_exit_rect()
+	if blocked.size == Vector2.ZERO:
+		return false
+	for step_ratio in [0.5, 1.0]:
+		if blocked.has_point(global_position + dir * feeler_dist * step_ratio):
+			return true
+	return false
+
+func _steer_around_walls_and_exit(desired_dir: Vector2) -> Vector2:
 	var feeler_dist := 28.0
 	var space_state := get_world_2d().direct_space_state
 
@@ -140,7 +214,7 @@ func _steer_around_walls(desired_dir: Vector2) -> Vector2:
 		wall_collision_mask
 	)
 	front_query.exclude = [self]
-	if space_state.intersect_ray(front_query).is_empty():
+	if space_state.intersect_ray(front_query).is_empty() and not _would_enter_exit(desired_dir, feeler_dist):
 		return desired_dir
 
 	for ang in [0.6, -0.6, 1.2, -1.2]:
@@ -151,10 +225,10 @@ func _steer_around_walls(desired_dir: Vector2) -> Vector2:
 			wall_collision_mask
 		)
 		q.exclude = [self]
-		if space_state.intersect_ray(q).is_empty():
+		if space_state.intersect_ray(q).is_empty() and not _would_enter_exit(candidate, feeler_dist):
 			return candidate
 
-	return desired_dir
+	return Vector2.ZERO if _would_enter_exit(desired_dir, feeler_dist) else desired_dir
 
 func _can_see_target() -> bool:
 	if target == null or not is_instance_valid(target):
@@ -192,6 +266,37 @@ func _get_target_light_level() -> float:
 				total_light += maxf(energy, 0.0) * atten * atten
 
 	return clampf(total_light, 0.0, 2.0)
+	
+func _get_current_guard_color() -> Color:
+	match state:
+		"CHASE":
+			return chase_color
+		"SUSPICIOUS":
+			return suspicious_color
+		_:
+			return patrol_color
+			
+func _apply_bright_sprite_color(target_sprite: Node2D, base_color: Color, boost: float = 1.45) -> void:
+	if target_sprite == null:
+		return
+	target_sprite.modulate = Color(
+		base_color.r * boost,
+		base_color.g * boost,
+		base_color.b * boost,
+		base_color.a
+	)
+	
+func _enable_additive_sprite(target_sprite: CanvasItem) -> void:
+	if target_sprite == null:
+		return
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	target_sprite.material = mat
+
+func _apply_guard_color() -> void:
+	var c := _get_current_guard_color()
+	if sprite != null:
+		_apply_bright_sprite_color(sprite, c, sprite_brightness_boost)
 
 func _update_vision_cone() -> void:
 	_cone_points.clear()
@@ -215,16 +320,71 @@ func _update_vision_cone() -> void:
 			end_pt = hit.position
 
 		_cone_points.append(to_local(end_pt))
+		
+func get_vision_world_polygon() -> PackedVector2Array:
+	var poly := PackedVector2Array()
+	for pt in _cone_points:
+		poly.append(to_global(pt))
+	if poly.size() >= 3 and not Geometry2D.is_polygon_clockwise(poly):
+		var reversed_poly := PackedVector2Array()
+		for i in range(poly.size() - 1, -1, -1):
+			reversed_poly.append(poly[i])
+		return reversed_poly
+	return poly
+
+func is_point_in_vision(world_pt: Vector2) -> bool:
+	if _cone_points.size() < 3:
+		return false
+	if global_position.distance_to(world_pt) > view_distance + 8.0:
+		return false
+	var poly := get_vision_world_polygon()
+	if Geometry2D.is_point_in_polygon(world_pt, poly):
+		return true
+	for offset in [Vector2(4, 0), Vector2(-4, 0), Vector2(0, 4), Vector2(0, -4)]:
+		if Geometry2D.is_point_in_polygon(world_pt + offset, poly):
+			return true
+	return false
+
+func is_rect_in_vision(rect: Rect2) -> bool:
+	if rect.size == Vector2.ZERO:
+		return false
+	var cx := rect.position.x + rect.size.x * 0.5
+	var cy := rect.position.y + rect.size.y * 0.5
+	var samples := [
+		Vector2(cx, cy),
+		rect.position,
+		Vector2(cx, rect.position.y),
+		Vector2(rect.end.x, rect.position.y),
+		Vector2(rect.end.x, cy),
+		rect.end,
+		Vector2(cx, rect.end.y),
+		Vector2(rect.position.x, rect.end.y),
+		Vector2(rect.position.x, cy),
+	]
+	for pt in samples:
+		if is_point_in_vision(pt):
+			return true
+	return false
 
 func _draw() -> void:
 	if _cone_points.size() >= 3:
-		var cone_fill := Color(0.85, 0.25, 0.22, 0.22) if state == "CHASE" else Color(0.75, 0.35, 0.32, 0.16)
+		var cone_fill := Color(0.95, 0.28, 0.24, 0.36) if state == "CHASE" else Color(0.92, 0.44, 0.38, 0.28)
+		var cone_edge := Color(1.0, 0.45, 0.4, 0.55) if state == "CHASE" else Color(1.0, 0.62, 0.55, 0.38)
 		draw_colored_polygon(_cone_points, cone_fill)
+		var closed := _cone_points.duplicate()
+		closed.append(_cone_points[0])
+		draw_polyline(closed, cone_edge, 2.0, true)
 
-	# Detection bar above guard
 	var bar_size := Vector2(36, 5)
 	var bar_pos := Vector2(-bar_size.x * 0.5, -26)
 	draw_rect(Rect2(bar_pos, bar_size), Color(0.08, 0.08, 0.1, 0.85))
 	if detection > 0.0:
 		var fill_color := Color(1.0, 0.25, 0.2) if state == "CHASE" else Color(0.95, 0.75, 0.2)
 		draw_rect(Rect2(bar_pos, Vector2(bar_size.x * detection, bar_size.y)), fill_color)
+		
+	var guard_col := _get_current_guard_color()
+	if sprite == null:
+		draw_circle(Vector2.ZERO, guard_body_radius, guard_col)
+		draw_arc(Vector2.ZERO, guard_body_radius, 0.0, TAU, 24, guard_col.lightened(0.25), 2.0)
+		var nose_tip := facing * (guard_body_radius + 6.0)
+		draw_line(Vector2.ZERO, nose_tip, guard_col.lightened(0.35), 3.0)

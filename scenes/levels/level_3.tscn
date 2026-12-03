@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://bbnyvtbk7nsx3"]
 
+[ext_resource type="Script" uid="uid://bfuqw1yj6wlxr" path="res://scripts/coop_level_preview.gd" id="1_44gv1"]
 [ext_resource type="PackedScene" uid="uid://bosent8r52vpx" path="res://scenes/guards/guard.tscn" id="1_guard"]
 
 [sub_resource type="RectangleShape2D" id="Shape_wall"]
@@ -9,6 +10,9 @@ size = Vector2(1, 1)
 metadata/level_name = "THE FORBIDDEN CASTLE"
 metadata/difficulty = "HARD"
 metadata/spawn = Vector2(80, 324)
+metadata/coop_switch_pos = Vector2(450, 180)
+metadata/coop_switch_pos_2 = Vector2(1110, 230)
+metadata/coop_door_rect = Rect2(579, 190, 32, 250)
 
 [node name="SpawnPoint" type="Marker2D" parent="." unique_id=1851525792]
 position = Vector2(80, 324)
@@ -142,3 +146,6 @@ patrol_points = PackedVector2Array(860, 460, 1060, 460, 1060, 350, 860, 350)
 patrol_speed = 105.0
 view_distance = 260.0
 detection_rate = 0.9
+
+[node name="CoopPreview" type="Node2D" parent="." unique_id=691168675]
+script = ExtResource("1_44gv1")

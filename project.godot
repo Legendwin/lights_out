@@ -17,6 +17,7 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 [autoload]
 
 GameFlow="*uid://dmb45jxhfd35w"
+SoundManager="*uid://dj01xx6snoxat"
 
 [display]
 

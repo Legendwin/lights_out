@@ -13,6 +13,12 @@ extends CharacterBody2D
 @export var sprint_ring_offset: Vector2 = Vector2(0.0, 16.0)
 @export var sprint_ring_color: Color = Color(0.25, 0.72, 1.0, 0.85)
 @export var turn_speed: float = 16.0
+@export var torch_light_energy: float = 2.4
+@export var torch_light_scale: float = 2.8
+@export var torch_light_color: Color = Color(1.0, 0.95, 0.82, 1.0)
+@export var enable_footsteps: bool = true
+@export var walk_step_distance: float = 56.0
+@export var sprint_step_distance: float = 74.0
 
 @onready var sprite: Node2D = get_node_or_null("Sprite2D")
 @onready var torch_light: PointLight2D = get_node_or_null("TorchLight")
@@ -22,6 +28,7 @@ var _torch_poly: PackedVector2Array = PackedVector2Array()
 var _is_sprinting := false
 var is_eliminated := false
 var allow_arrow_fallback: bool = true
+var _step_dist: float = 0.0
 
 func _ready() -> void:
 	if torch_light != null and not torch_light.is_in_group("lights"):
@@ -29,10 +36,13 @@ func _ready() -> void:
 	if sprite != null:
 		sprite.rotation = sprite_angle_offset
 	if torch_light != null:
+		torch_light.energy = maxf(torch_light.energy, 3)
+		torch_light.texture_scale = maxf(torch_light.texture_scale, 4)
 		torch_light.rotation = sprite_angle_offset
 	_ensure_p1_input_actions()
 	_rebuild_torch_polygon()
 	queue_redraw()
+	_sync_torch_light()
 
 func _ensure_p1_input_actions() -> void:
 	_register_key_action("move_left_p1", KEY_A)
@@ -84,7 +94,21 @@ func _physics_process(delta: float) -> void:
 
 	var speed := sprint_speed if _is_sprinting else walk_speed
 	velocity = input_dir * speed
+	var prev_pos := global_position
 	move_and_slide()
+	
+	if enable_footsteps and not is_eliminated:
+		var moved := global_position.distance_to(prev_pos)
+		if moved > 0.25 and velocity.length() > 10.0:
+			_step_dist += moved
+			var threshold := sprint_step_distance if _is_sprinting else walk_step_distance
+			if _step_dist >= threshold:
+				_step_dist = 0.0
+				var sm := get_node_or_null("/root/SoundManager")
+				if sm != null and sm.has_method("play_footstep"):
+					sm.call("play_footstep", _is_sprinting, 1.0)
+		else:
+			_step_dist = 0.0
 
 	# Keep player strictly within level boundaries
 	global_position = Vector2(
@@ -92,9 +116,7 @@ func _physics_process(delta: float) -> void:
 		clampf(global_position.y, bounds_rect.position.y + boundary_margin, bounds_rect.end.y - boundary_margin)
 	)
 
-	if torch_light != null:
-		torch_light.rotation = sprite_angle_offset
-
+	_sync_torch_light()
 	_rebuild_torch_polygon()
 	queue_redraw()
 
@@ -121,6 +143,76 @@ func _rebuild_torch_polygon() -> void:
 			end_pt = hit.position
 
 		_torch_poly.append(to_local(end_pt))
+		
+func _ensure_torch_texture(light: PointLight2D) -> void:
+	if light.texture != null:
+		return
+	var tex := GradientTexture2D.new()
+	var grad := Gradient.new()
+	grad.set_color(0, Color.WHITE)
+	grad.set_color(0.45, Color(1.0, 1.0, 1.0, 0.55))
+	grad.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	light.texture = tex
+
+func _sync_torch_light() -> void:
+	if torch_light == null or not is_instance_valid(torch_light):
+		return
+	_ensure_torch_texture(torch_light)
+	torch_light.enabled = not is_eliminated
+	torch_light.energy = maxf(torch_light.energy, torch_light_energy)
+	torch_light.texture_scale = maxf(torch_light.texture_scale, torch_light_scale)
+	torch_light.color = torch_light_color
+	torch_light.rotation = sprite_angle_offset
+		
+func get_torch_world_polygon() -> PackedVector2Array:
+	var poly := PackedVector2Array()
+	for pt in _torch_poly:
+		poly.append(to_global(pt))
+	if poly.size() >= 3 and not Geometry2D.is_polygon_clockwise(poly):
+		var reversed_poly := PackedVector2Array()
+		for i in range(poly.size() - 1, -1, -1):
+			reversed_poly.append(poly[i])
+		return reversed_poly
+	return poly
+
+func is_point_in_torch(world_pt: Vector2) -> bool:
+	if is_eliminated or _torch_poly.size() < 3:
+		return false
+	if global_position.distance_to(world_pt) > torch_range + 8.0:
+		return false
+	var poly := get_torch_world_polygon()
+	if Geometry2D.is_point_in_polygon(world_pt, poly):
+		return true
+	# Also check small offsets around world_pt so edge hits near raycast stops still light up
+	for offset in [Vector2(4, 0), Vector2(-4, 0), Vector2(0, 4), Vector2(0, -4)]:
+		if Geometry2D.is_point_in_polygon(world_pt + offset, poly):
+			return true
+	return false
+
+func is_rect_in_torch(rect: Rect2) -> bool:
+	if rect.size == Vector2.ZERO:
+		return false
+	var cx := rect.position.x + rect.size.x * 0.5
+	var cy := rect.position.y + rect.size.y * 0.5
+	var samples := [
+		Vector2(cx, cy),
+		rect.position,
+		Vector2(cx, rect.position.y),
+		Vector2(rect.end.x, rect.position.y),
+		Vector2(rect.end.x, cy),
+		rect.end,
+		Vector2(cx, rect.end.y),
+		Vector2(rect.position.x, rect.end.y),
+		Vector2(rect.position.x, cy),
+	]
+	for pt in samples:
+		if is_point_in_torch(pt):
+			return true
+	return false
 
 func set_eliminated(value: bool) -> void:
 	is_eliminated = value
@@ -133,10 +225,14 @@ func set_eliminated(value: bool) -> void:
 	if col != null:
 		col.set_deferred("disabled", value)
 	queue_redraw()
+	_sync_torch_light()
 
 func _draw() -> void:
 	if _torch_poly.size() >= 3:
-		draw_colored_polygon(_torch_poly, Color(0.95, 0.96, 0.88, 0.14))
+		draw_colored_polygon(_torch_poly, Color(1.0, 0.98, 0.878, 0.4))
+		var closed_torch := _torch_poly.duplicate()
+		closed_torch.append(_torch_poly[0])
+		draw_polyline(closed_torch, Color(1.0, 0.97, 0.82, 0.48), 2.0, true)
 
 	draw_set_transform(Vector2.ZERO, -rotation, Vector2.ONE)
 

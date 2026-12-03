@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://cs6otba5xpc55"]
 
 [ext_resource type="PackedScene" uid="uid://bosent8r52vpx" path="res://scenes/guards/guard.tscn" id="1_guard"]
+[ext_resource type="Script" uid="uid://bfuqw1yj6wlxr" path="res://scripts/coop_level_preview.gd" id="2_845dy"]
 
 [sub_resource type="RectangleShape2D" id="Shape_wall"]
 size = Vector2(1, 1)
@@ -9,6 +10,9 @@ size = Vector2(1, 1)
 metadata/level_name = "THE OBSIDIAN CITADEL"
 metadata/difficulty = "EXTREME"
 metadata/spawn = Vector2(75, 324)
+metadata/coop_switch_pos = Vector2(120, 190)
+metadata/coop_switch_pos_2 = Vector2(700, 180)
+metadata/coop_door_rect = Rect2(174, 260, 32, 129)
 
 [node name="SpawnPoint" type="Marker2D" parent="." unique_id=1472111386]
 position = Vector2(75, 324)
@@ -30,9 +34,9 @@ scale = Vector2(30, 260)
 shape = SubResource("Shape_wall")
 
 [node name="Wall2" type="ColorRect" parent="Walls" unique_id=472459066]
-offset_left = 173.0
+offset_left = 175.0
 offset_top = 388.0
-offset_right = 203.0
+offset_right = 205.0
 offset_bottom = 648.0
 color = Color(0.325, 0.38, 0.439, 1)
 
@@ -212,3 +216,6 @@ patrol_speed = 160.0
 chase_speed = 265.0
 view_distance = 390.0
 detection_rate = 1.45
+
+[node name="CoopPreview" type="Node2D" parent="." unique_id=747778542]
+script = ExtResource("2_845dy")

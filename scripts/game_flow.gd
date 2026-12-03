@@ -14,17 +14,19 @@ const SAVE_PATH := "user://lights_out_progress.cfg"
 ]
 
 var current_level_index: int = 0
+var unlocked_level: int = 1
 var last_run_escaped: bool = false
 var last_run_level_index: int = 0
 var last_level_escaped: bool = false
 var co_op_enabled: bool = false
-	
+
 func go_to_start_screen() -> void:
 	current_level_index = 0
 	last_level_escaped = false
-	get_tree().change_scene_to_file("res://scenes/ui/start_screen.tscn")
+	get_tree().change_scene_to_file(START_SCREEN_PATH)
 
 func reset_progress() -> void:
+	unlocked_level = 1
 	var config := ConfigFile.new()
 	config.set_value("progress", "unlocked_level", 1)
 	config.save(SAVE_PATH)
@@ -33,6 +35,13 @@ func start_game(level_index: int = 0) -> void:
 	if level_index == 0:
 		reset_progress()
 	current_level_index = clampi(level_index, 0, max(levels.size() - 1, 0))
+	get_tree().change_scene_to_file(PLAY_SCENE_PATH)
+
+func start_new_game() -> void:
+	current_level_index = 0
+	last_level_escaped = false
+	last_run_escaped = false
+	reset_progress()
 	get_tree().change_scene_to_file(PLAY_SCENE_PATH)
 
 func finish_level(escaped: bool) -> void:
@@ -51,4 +60,3 @@ func next_level() -> void:
 
 func has_next_level() -> bool:
 	return last_run_escaped and (last_run_level_index + 1 < levels.size())
-	
