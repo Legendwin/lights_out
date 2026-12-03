@@ -9,7 +9,6 @@ size = Vector2(1, 1)
 metadata/level_name = "THE OBSIDIAN CITADEL"
 metadata/difficulty = "EXTREME"
 metadata/spawn = Vector2(75, 324)
-metadata/exit_rect = Rect2(1045, 283, 78, 82)
 
 [node name="SpawnPoint" type="Marker2D" parent="." unique_id=1472111386]
 position = Vector2(75, 324)
@@ -207,8 +206,8 @@ view_distance = 380.0
 detection_rate = 1.4
 
 [node name="Guard4" parent="Guards" unique_id=1606054099 instance=ExtResource("1_guard")]
-position = Vector2(990, 150)
-patrol_points = PackedVector2Array(990, 150, 1105, 150, 1105, 498, 990, 498)
+position = Vector2(980, 240)
+patrol_points = PackedVector2Array(980, 150, 1105, 150, 1105, 320, 980, 320)
 patrol_speed = 160.0
 chase_speed = 265.0
 view_distance = 390.0

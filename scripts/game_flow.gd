@@ -16,6 +16,13 @@ const SAVE_PATH := "user://lights_out_progress.cfg"
 var current_level_index: int = 0
 var last_run_escaped: bool = false
 var last_run_level_index: int = 0
+var last_level_escaped: bool = false
+var co_op_enabled: bool = false
+	
+func go_to_start_screen() -> void:
+	current_level_index = 0
+	last_level_escaped = false
+	get_tree().change_scene_to_file("res://scenes/ui/start_screen.tscn")
 
 func reset_progress() -> void:
 	var config := ConfigFile.new()
@@ -41,9 +48,6 @@ func next_level() -> void:
 		start_game(current_level_index + 1)
 	else:
 		go_to_start_screen()
-
-func go_to_start_screen() -> void:
-	get_tree().change_scene_to_file(START_SCREEN_PATH)
 
 func has_next_level() -> bool:
 	return last_run_escaped and (last_run_level_index + 1 < levels.size())

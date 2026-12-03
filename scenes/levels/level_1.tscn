@@ -1,101 +1,143 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://n0gm1bkulpum"]
 
-[ext_resource type="PackedScene" path="res://scenes/guards/guard.tscn" id="1_guard"]
+[ext_resource type="PackedScene" uid="uid://bosent8r52vpx" path="res://scenes/guards/guard.tscn" id="1_guard"]
 
 [sub_resource type="RectangleShape2D" id="Shape_wall"]
 size = Vector2(1, 1)
 
-[node name="Level1" type="Node2D"]
+[node name="Level1" type="Node2D" unique_id=398917850]
 metadata/level_name = "THE TRAINING GROUNDS"
 metadata/difficulty = "EASY"
 metadata/spawn = Vector2(105, 330)
-metadata/exit_rect = Rect2(1040, 520, 78, 82)
+metadata/coop_switch_pos = Vector2(500, 210)
+metadata/coop_door_rect = Rect2(595, 270, 22, 150)
+metadata/coop_switch_pos_2 = Vector2(870, 605)
 
-[node name="SpawnPoint" type="Marker2D" parent="."]
+[node name="SpawnPoint" type="Marker2D" parent="." unique_id=1559189550]
 position = Vector2(105, 330)
 
-[node name="Walls" type="Node2D" parent="."]
+[node name="Walls" type="Node2D" parent="." unique_id=542776046]
 
-[node name="Wall1" type="ColorRect" parent="Walls"]
+[node name="Wall1" type="ColorRect" parent="Walls" unique_id=2085630372]
 offset_left = 340.0
 offset_top = 180.0
 offset_right = 374.0
 offset_bottom = 430.0
 color = Color(0.325, 0.38, 0.439, 1)
 
-[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall1"]
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall1" unique_id=1888968905]
 position = Vector2(17, 125)
 collision_mask = 0
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall1/StaticBody2D"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall1/StaticBody2D" unique_id=636319168]
 scale = Vector2(34, 250)
 shape = SubResource("Shape_wall")
 
-[node name="Wall2" type="ColorRect" parent="Walls"]
+[node name="Wall2" type="ColorRect" parent="Walls" unique_id=271768681]
 offset_left = 560.0
-offset_top = 75.0
+offset_top = -20.0
 offset_right = 594.0
 offset_bottom = 300.0
 color = Color(0.325, 0.38, 0.439, 1)
 
-[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall2"]
-position = Vector2(17, 112.5)
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall2" unique_id=492497673]
+position = Vector2(17, 207.5)
 collision_mask = 0
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall2/StaticBody2D"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall2/StaticBody2D" unique_id=1881761051]
 scale = Vector2(34, 225)
 shape = SubResource("Shape_wall")
 
-[node name="Wall3" type="ColorRect" parent="Walls"]
+[node name="StaticBody2D2" type="StaticBody2D" parent="Walls/Wall2" unique_id=1357183512]
+position = Vector2(17, -17)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall2/StaticBody2D2" unique_id=2051817275]
+scale = Vector2(34, 225)
+shape = SubResource("Shape_wall")
+
+[node name="Wall3" type="ColorRect" parent="Walls" unique_id=147527830]
 offset_left = 560.0
 offset_top = 390.0
 offset_right = 594.0
 offset_bottom = 648.0
 color = Color(0.325, 0.38, 0.439, 1)
 
-[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall3"]
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall3" unique_id=1133817462]
 position = Vector2(17, 129)
 collision_mask = 0
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall3/StaticBody2D"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall3/StaticBody2D" unique_id=1423173040]
 scale = Vector2(34, 258)
 shape = SubResource("Shape_wall")
 
-[node name="Wall4" type="ColorRect" parent="Walls"]
-offset_left = 780.0
+[node name="Wall3" type="ColorRect" parent="Walls/Wall3" unique_id=2056898182]
+layout_mode = 0
+offset_left = 346.0
+offset_top = 159.0
+offset_right = 380.0
+offset_bottom = 417.0
+color = Color(0.325, 0.38, 0.439, 1)
+
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall3/Wall3" unique_id=152007526]
+position = Vector2(17, 129)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall3/Wall3/StaticBody2D" unique_id=1643871203]
+scale = Vector2(34, 258)
+shape = SubResource("Shape_wall")
+
+[node name="Wall4" type="ColorRect" parent="Walls" unique_id=594976392]
+offset_left = 839.0
 offset_top = 270.0
-offset_right = 990.0
+offset_right = 1049.0
 offset_bottom = 300.0
 color = Color(0.325, 0.38, 0.439, 1)
 
-[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall4"]
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall4" unique_id=1615089956]
 position = Vector2(105, 15)
 collision_mask = 0
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall4/StaticBody2D"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall4/StaticBody2D" unique_id=1339156]
 scale = Vector2(210, 30)
 shape = SubResource("Shape_wall")
 
-[node name="Wall5" type="ColorRect" parent="Walls"]
-offset_left = 780.0
+[node name="Wall4" type="ColorRect" parent="Walls/Wall4" unique_id=950577021]
+layout_mode = 0
+offset_left = -109.0
+offset_top = 279.0
+offset_right = 101.0
+offset_bottom = 309.0
+color = Color(0.325, 0.38, 0.439, 1)
+
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall4/Wall4" unique_id=730290436]
+position = Vector2(105, 15)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall4/Wall4/StaticBody2D" unique_id=892630267]
+scale = Vector2(210, 30)
+shape = SubResource("Shape_wall")
+
+[node name="Wall5" type="ColorRect" parent="Walls" unique_id=1259055565]
+offset_left = 839.0
 offset_top = 300.0
-offset_right = 810.0
+offset_right = 869.0
 offset_bottom = 450.0
 color = Color(0.325, 0.38, 0.439, 1)
 
-[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall5"]
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall5" unique_id=2113415126]
 position = Vector2(15, 75)
 collision_mask = 0
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall5/StaticBody2D"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall5/StaticBody2D" unique_id=1192667372]
 scale = Vector2(30, 150)
 shape = SubResource("Shape_wall")
 
-[node name="Guards" type="Node2D" parent="."]
+[node name="Guards" type="Node2D" parent="." unique_id=1945540747]
 
-[node name="Guard1" parent="Guards" instance=ExtResource("1_guard")]
+[node name="Guard1" parent="Guards" unique_id=1258387777 instance=ExtResource("1_guard")]
 position = Vector2(740, 170)
-patrol_points = PackedVector2Array(740, 170, 1020, 170, 1020, 490, 740, 490)
+patrol_points = PackedVector2Array(660, 220, 660, 390, 820, 390, 820, 220)
 patrol_speed = 85.0
 chase_speed = 150.0
 view_distance = 255.0
