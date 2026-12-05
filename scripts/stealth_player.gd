@@ -9,18 +9,23 @@ extends CharacterBody2D
 @export var bounds_rect: Rect2 = Rect2(0, 0, 1152, 648)
 @export var boundary_margin: float = 14.0
 @export var sprite_angle_offset: float = 0.0
+@export_range(1, 6) var character_type: int = 3 # Town Guards character for player 1 (3 = Archer)
+@export_range(1, 6) var p2_character_type: int = 5 # Town Guards character for player 2 (5 = Captain)
 @export var sprint_ring_radius: float = 15.0
 @export var sprint_ring_offset: Vector2 = Vector2(0.0, 16.0)
 @export var sprint_ring_color: Color = Color(0.25, 0.72, 1.0, 0.85)
 @export var turn_speed: float = 16.0
-@export var torch_light_energy: float = 2.4
-@export var torch_light_scale: float = 2.8
+@export var torch_light_energy: float = 3.6
+@export var torch_light_scale: float = 5.0
 @export var torch_light_color: Color = Color(1.0, 0.95, 0.82, 1.0)
 @export var enable_footsteps: bool = true
 @export var walk_step_distance: float = 56.0
 @export var sprint_step_distance: float = 74.0
+@export var torch_enabled: bool = false
+@export var torch_toggle_keycode: Key = KEY_F
 
 @onready var sprite: Node2D = get_node_or_null("Sprite2D")
+var _animator: SheetAnimator
 @onready var torch_light: PointLight2D = get_node_or_null("TorchLight")
 
 var facing: Vector2 = Vector2.RIGHT
@@ -31,6 +36,12 @@ var allow_arrow_fallback: bool = true
 var _step_dist: float = 0.0
 
 func _ready() -> void:
+	_animator = sprite as SheetAnimator
+	if _animator != null:
+		var which := character_type if player_index == 1 else p2_character_type
+		_animator.use_sheet(
+			load("res://assets/sprites/town_guards/guard_%02d.png" % which),
+			load("res://assets/normals/town_guards/guard_%02d_n.png" % which))
 	if torch_light != null and not torch_light.is_in_group("lights"):
 		torch_light.add_to_group("lights")
 	if sprite != null:
@@ -63,6 +74,20 @@ func _register_key_action(action_name: StringName, keycode: Key) -> void:
 		ev.keycode = keycode
 		ev.physical_keycode = keycode
 		InputMap.action_add_event(action_name, ev)
+		
+func _unhandled_input(event: InputEvent) -> void:
+	if is_eliminated:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == torch_toggle_keycode:
+		torch_enabled = not torch_enabled
+		_sync_torch_light()
+		var sm := get_node_or_null("/root/SoundManager")
+		if sm != null:
+			if sm.has_method("play_torch"):
+				sm.call("play_torch", torch_enabled)
+			elif sm.has_method("play_ui"):
+				sm.call("play_ui")
+		queue_redraw()
 
 func _physics_process(delta: float) -> void:
 	var input_dir := Vector2.ZERO
@@ -144,29 +169,44 @@ func _rebuild_torch_polygon() -> void:
 
 		_torch_poly.append(to_local(end_pt))
 		
+func _create_cone_light_texture(cone_degrees: float, size: int = 256) -> ImageTexture:
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var center := Vector2(size * 0.5, size * 0.5)
+	var max_r := size * 0.5
+	var half_rad := deg_to_rad(cone_degrees * 0.5)
+	var feather := deg_to_rad(7.0)
+
+	for y in range(size):
+		for x in range(size):
+			var offset := Vector2(x, y) - center
+			var dist := offset.length()
+			if dist > max_r or dist <= 0.001:
+				continue
+			var ang := absf(atan2(offset.y, offset.x))
+			if ang > half_rad + feather:
+				continue
+			var radial_atten := pow(clampf(1.0 - (dist / max_r), 0.0, 1.0), 0.85)
+			var edge_atten := 1.0 - smoothstep(maxf(0.0, half_rad - feather), half_rad + feather, ang)
+			var alpha := clampf(radial_atten * edge_atten * 1.25, 0.0, 1.0)
+			if alpha > 0.001:
+				img.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
+
+	return ImageTexture.create_from_image(img)
+
 func _ensure_torch_texture(light: PointLight2D) -> void:
-	if light.texture != null:
+	if light.texture != null and not (light.texture is GradientTexture2D):
 		return
-	var tex := GradientTexture2D.new()
-	var grad := Gradient.new()
-	grad.set_color(0, Color.WHITE)
-	grad.set_color(0.45, Color(1.0, 1.0, 1.0, 0.55))
-	grad.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
-	tex.gradient = grad
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	light.texture = tex
+	light.texture = _create_cone_light_texture(torch_cone_degrees, 256)
 
 func _sync_torch_light() -> void:
 	if torch_light == null or not is_instance_valid(torch_light):
 		return
 	_ensure_torch_texture(torch_light)
-	torch_light.enabled = not is_eliminated
-	torch_light.energy = maxf(torch_light.energy, torch_light_energy)
-	torch_light.texture_scale = maxf(torch_light.texture_scale, torch_light_scale)
+	torch_light.energy = torch_light_energy
+	torch_light.texture_scale = (torch_range * 2.0) / 256.0
 	torch_light.color = torch_light_color
-	torch_light.rotation = sprite_angle_offset
+	torch_light.rotation = 0.0
+	torch_light.enabled = (not is_eliminated) and torch_enabled
 		
 func get_torch_world_polygon() -> PackedVector2Array:
 	var poly := PackedVector2Array()
@@ -180,7 +220,7 @@ func get_torch_world_polygon() -> PackedVector2Array:
 	return poly
 
 func is_point_in_torch(world_pt: Vector2) -> bool:
-	if is_eliminated or _torch_poly.size() < 3:
+	if is_eliminated or not torch_enabled or _torch_poly.size() < 3:
 		return false
 	if global_position.distance_to(world_pt) > torch_range + 8.0:
 		return false
@@ -228,8 +268,8 @@ func set_eliminated(value: bool) -> void:
 	_sync_torch_light()
 
 func _draw() -> void:
-	if _torch_poly.size() >= 3:
-		draw_colored_polygon(_torch_poly, Color(1.0, 0.98, 0.878, 0.4))
+	if torch_enabled and _torch_poly.size() >= 3:
+		draw_colored_polygon(_torch_poly, Color(1.0, 0.98, 0.88, 0.28))
 		var closed_torch := _torch_poly.duplicate()
 		closed_torch.append(_torch_poly[0])
 		draw_polyline(closed_torch, Color(1.0, 0.97, 0.82, 0.48), 2.0, true)

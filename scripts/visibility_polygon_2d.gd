@@ -5,11 +5,11 @@ static func build_segments(bounds_rect: Rect2, walls: Array[Rect2], extra_walls_
 	var segments: Array = []
 
 	var tl := bounds_rect.position
-	var tr := Vector2(bounds_rect.end.x, bounds_rect.position.y)
+	var t_val := Vector2(bounds_rect.end.x, bounds_rect.position.y)
 	var br := bounds_rect.end
 	var bl := Vector2(bounds_rect.position.x, bounds_rect.end.y)
-	segments.append([tl, tr])
-	segments.append([tr, br])
+	segments.append([tl, t_val])
+	segments.append([t_val, br])
 	segments.append([br, bl])
 	segments.append([bl, tl])
 

@@ -6,9 +6,10 @@ extends CharacterBody2D
 @export var view_distance: float = 320.0
 @export var fov_degrees: float = 65.0
 @export var detection_rate: float = 1.0
-@export var ambient_light_level: float = 0.08
+@export var ambient_light_level: float = 0.35
 @export var wall_collision_mask: int = 1
 @export var sprite_angle_offset: float = 0.0
+@export_range(1, 6) var guard_type: int = 1 # which Town Guards character this guard uses
 @export var exit_margin: float = 18.0
 @export var patrol_color: Color = Color("#ff5c5c")
 @export var suspicious_color: Color = Color("#ffaa33")
@@ -18,8 +19,13 @@ extends CharacterBody2D
 @export var enable_guard_footsteps: bool = true
 @export var guard_step_distance: float = 64.0
 @export var guard_hearing_radius: float = 420.0
+@export var guard_torch_energy: float = 2.6
+@export var guard_torch_scale: float = 4.4
+@export var guard_torch_color: Color = Color(1.0, 0.92, 0.76, 1.0)
 
 @onready var sprite: Node2D = get_node_or_null("Sprite2D")
+@onready var guard_torch: PointLight2D = get_node_or_null("TorchLight")
+var _animator: SheetAnimator
 
 var target: Node2D = null
 var exit_zone: Rect2 = Rect2()
@@ -33,20 +39,31 @@ var _stuck_timer: float = 0.0
 var _last_pos: Vector2 = Vector2.ZERO
 var _cone_points: PackedVector2Array = PackedVector2Array()
 var _guard_step_dist: float = 0.0
+var blocked_doors: Array[Rect2] = []
 
 func _ready() -> void:
 	_last_pos = global_position
+	_setup_guard_torch()
 	if not patrol_points.is_empty():
 		var dir := patrol_points[patrol_index] - global_position
 		if dir.length() > 1.0:
 			facing = dir.normalized()
+	_animator = sprite as SheetAnimator
+	if _animator != null:
+		_animator.use_sheet(
+			load("res://assets/sprites/town_guards/guard_%02d.png" % guard_type),
+			load("res://assets/normals/town_guards/guard_%02d_n.png" % guard_type))
 	_apply_guard_color()
 	_update_vision_cone()
-	_enable_additive_sprite(sprite)
+	# The old placeholder sprite was drawn additive so it stayed visible in the dark.
+	# The sheet characters keep the lighting shader instead.
+	if _animator == null:
+		_enable_additive_sprite(sprite)
 
 func _physics_process(delta: float) -> void:
 	var seen_player := _can_see_target()
 	var light_factor := _get_target_light_level()
+	_sync_guard_torch()
 
 	if seen_player:
 		_last_seen_pos = target.global_position
@@ -72,11 +89,11 @@ func _physics_process(delta: float) -> void:
 	match state:
 		"CHASE":
 			if target != null and is_instance_valid(target):
-				_move_towards(_clamp_point_outside_exit(target.global_position), chase_speed, delta)
+				_move_towards(_clamp_point_outside_blocked(target.global_position), chase_speed, delta)
 			else:
 				state = "PATROL"
 		"SUSPICIOUS":
-			var safe_seen := _clamp_point_outside_exit(_last_seen_pos)
+			var safe_seen := _clamp_point_outside_blocked(_last_seen_pos)
 			if global_position.distance_to(safe_seen) > 10.0:
 				_move_towards(safe_seen, patrol_speed * 0.9, delta)
 			else:
@@ -90,51 +107,98 @@ func _physics_process(delta: float) -> void:
 	_update_vision_cone()
 	queue_redraw()
 
-func _get_blocked_exit_rect() -> Rect2:
-	if exit_zone.size == Vector2.ZERO:
-		return Rect2()
-	return exit_zone.grow(exit_margin)
+func _get_blocked_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	if exit_zone.size != Vector2.ZERO:
+		rects.append(exit_zone.grow(exit_margin))
+	for d in blocked_doors:
+		if d.size != Vector2.ZERO:
+			rects.append(d.grow(guard_body_radius + 4.0))
+	return rects
 
-func _clamp_point_outside_exit(pt: Vector2) -> Vector2:
-	var blocked := _get_blocked_exit_rect()
-	if blocked.size == Vector2.ZERO or not blocked.has_point(pt):
-		return pt
+func _clamp_point_outside_blocked(pt: Vector2) -> Vector2:
+	for rect in _get_blocked_rects():
+		if not rect.has_point(pt):
+			continue
+		var left_d := absf(pt.x - rect.position.x)
+		var right_d := absf(rect.end.x - pt.x)
+		var top_d := absf(pt.y - rect.position.y)
+		var bottom_d := absf(rect.end.y - pt.y)
+		var min_d := minf(minf(left_d, right_d), minf(top_d, bottom_d))
 
-	var left_d := absf(pt.x - blocked.position.x)
-	var right_d := absf(blocked.end.x - pt.x)
-	var top_d := absf(pt.y - blocked.position.y)
-	var bottom_d := absf(blocked.end.y - pt.y)
-	var min_d := minf(minf(left_d, right_d), minf(top_d, bottom_d))
-
-	if min_d == left_d:
-		pt.x = blocked.position.x
-	elif min_d == right_d:
-		pt.x = blocked.end.x
-	elif min_d == top_d:
-		pt.y = blocked.position.y
-	else:
-		pt.y = blocked.end.y
+		if min_d == left_d:
+			pt.x = rect.position.x
+		elif min_d == right_d:
+			pt.x = rect.end.x
+		elif min_d == top_d:
+			pt.y = rect.position.y
+		else:
+			pt.y = rect.end.y
 	return pt
 
 func _eject_from_exit_zone() -> void:
-	var blocked := _get_blocked_exit_rect()
-	if blocked.size == Vector2.ZERO or not blocked.has_point(global_position):
+	var blocked_rects := _get_blocked_rects()
+	if blocked_rects.is_empty():
 		return
-	global_position = _clamp_point_outside_exit(global_position)
-	velocity = Vector2.ZERO
-
+	var clamped := _clamp_point_outside_blocked(global_position)
+	if clamped != global_position:
+		global_position = clamped
+		velocity = Vector2.ZERO
+	
 func _patrol_step(delta: float) -> void:
 	if patrol_points.is_empty():
 		velocity = Vector2.ZERO
 		move_and_slide()
 		return
 
-	var dest := _clamp_point_outside_exit(patrol_points[patrol_index])
+	var dest := _clamp_point_outside_blocked(patrol_points[patrol_index])
 	if global_position.distance_to(dest) <= 8.0:
 		patrol_index = (patrol_index + 1) % patrol_points.size()
-		dest = _clamp_point_outside_exit(patrol_points[patrol_index])
+		dest = _clamp_point_outside_blocked(patrol_points[patrol_index])
 
 	_move_towards(dest, patrol_speed, delta)
+	
+func _create_cone_light_texture(cone_degrees: float, size: int = 256) -> ImageTexture:
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var center := Vector2(size * 0.5, size * 0.5)
+	var max_r := size * 0.5
+	var half_rad := deg_to_rad(cone_degrees * 0.5)
+	var feather := deg_to_rad(6.0)
+
+	for y in range(size):
+		for x in range(size):
+			var offset := Vector2(x, y) - center
+			var dist := offset.length()
+			if dist > max_r or dist <= 0.001:
+				continue
+			var ang := absf(atan2(offset.y, offset.x))
+			if ang > half_rad + feather:
+				continue
+			var radial_atten := pow(clampf(1.0 - (dist / max_r), 0.0, 1.0), 0.85)
+			var edge_atten := 1.0 - smoothstep(maxf(0.0, half_rad - feather), half_rad + feather, ang)
+			var alpha := clampf(radial_atten * edge_atten * 1.25, 0.0, 1.0)
+			if alpha > 0.001:
+				img.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
+
+	return ImageTexture.create_from_image(img)
+
+func _setup_guard_torch() -> void:
+	if guard_torch == null or not is_instance_valid(guard_torch):
+		return
+	if not guard_torch.is_in_group("lights"):
+		guard_torch.add_to_group("lights")
+	guard_torch.texture = _create_cone_light_texture(fov_degrees, 256)
+	guard_torch.enabled = true
+	guard_torch.energy = guard_torch_energy
+	guard_torch.texture_scale = (view_distance * 2.0) / 256.0
+	guard_torch.color = guard_torch_color
+	_sync_guard_torch()
+
+func _sync_guard_torch() -> void:
+	if guard_torch == null or not is_instance_valid(guard_torch):
+		return
+	guard_torch.enabled = visible
+	guard_torch.rotation = facing.angle()
 
 func _move_towards(destination: Vector2, speed: float, delta: float) -> void:
 	var offset := destination - global_position
@@ -196,12 +260,13 @@ func _move_towards(destination: Vector2, speed: float, delta: float) -> void:
 	_last_pos = global_position
 
 func _would_enter_exit(dir: Vector2, feeler_dist: float) -> bool:
-	var blocked := _get_blocked_exit_rect()
-	if blocked.size == Vector2.ZERO:
+	var blocked_rects := _get_blocked_rects()
+	if blocked_rects.is_empty():
 		return false
-	for step_ratio in [0.5, 1.0]:
-		if blocked.has_point(global_position + dir * feeler_dist * step_ratio):
-			return true
+	for rect in blocked_rects:
+		for step_ratio in [0.5, 1.0]:
+			if rect.has_point(global_position + dir * feeler_dist * step_ratio):
+				return true
 	return false
 
 func _steer_around_walls_and_exit(desired_dir: Vector2) -> Vector2:
@@ -295,6 +360,10 @@ func _enable_additive_sprite(target_sprite: CanvasItem) -> void:
 
 func _apply_guard_color() -> void:
 	var c := _get_current_guard_color()
+	if _animator != null:
+		# Sheet characters: only a gentle tint so the state still reads (red / orange / white)
+		_animator.modulate = Color.WHITE.lerp(c, 0.3)
+		return
 	if sprite != null:
 		_apply_bright_sprite_color(sprite, c, sprite_brightness_boost)
 

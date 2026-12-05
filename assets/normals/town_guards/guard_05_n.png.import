@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bgcqk41v2r7rx"
-path="res://.godot/imported/south-east_n.png-ffc28d96bd91bb8673c81464ddc2894e.ctex"
+uid="uid://1lsaatnqf2ki"
+path="res://.godot/imported/guard_05_n.png-33bf556a1771d1419306e38d961bdd74.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/normals/south-east_n.png"
-dest_files=["res://.godot/imported/south-east_n.png-ffc28d96bd91bb8673c81464ddc2894e.ctex"]
+source_file="res://assets/normals/town_guards/guard_05_n.png"
+dest_files=["res://.godot/imported/guard_05_n.png-33bf556a1771d1419306e38d961bdd74.ctex"]
 
 [params]
 
@@ -21,7 +21,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=1
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=false
 mipmaps/limit=-1

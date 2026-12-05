@@ -53,9 +53,9 @@ var _last_coop_mode: bool = false
 
 # Step 6: Ambient Light & Light-Count Stress Test state
 var ambient_canvas_modulate: CanvasModulate = null
-var ambient_light_level: float = 0.25
+var ambient_light_level: float = 0.35
 var stress_test_enabled: bool = true
-var stress_light_count: int = 15
+var stress_light_count: int = 20
 var _stress_lights_root: Node2D = null
 
 var settings_panel: PanelContainer = null
@@ -406,6 +406,36 @@ func _rebuild_active_walls_and_segments() -> void:
 		_walls_node_ref
 	)
 	_rebuild_door_colliders()
+	_sync_guard_blocked_doors()
+	
+func _build_wall_occluders() -> void:
+	if _walls_node_ref == null or not is_instance_valid(_walls_node_ref):
+		return
+
+	var parent_2d := _walls_node_ref as Node2D
+	if parent_2d == null:
+		parent_2d = level_root
+	if parent_2d == null or not is_instance_valid(parent_2d):
+		return
+
+	for child in _walls_node_ref.get_children():
+		if child is ColorRect:
+			var cr := child as ColorRect
+			if cr.size.x <= 0.5 or cr.size.y <= 0.5:
+				continue
+			var occ := LightOccluder2D.new()
+			var poly := OccluderPolygon2D.new()
+			poly.polygon = PackedVector2Array([
+				Vector2.ZERO,
+				Vector2(cr.size.x, 0.0),
+				Vector2(cr.size.x, cr.size.y),
+				Vector2(0.0, cr.size.y),
+			])
+			poly.closed = true
+			occ.occluder = poly
+			occ.position = cr.position
+			occ.occluder_light_mask = 1
+			parent_2d.add_child(occ)
 
 func _rebuild_door_colliders() -> void:
 	if _door_colliders_root != null and is_instance_valid(_door_colliders_root):
@@ -430,6 +460,18 @@ func _rebuild_door_colliders() -> void:
 		col.shape = shape
 		body.add_child(col)
 		_door_colliders_root.add_child(body)
+		
+func _sync_guard_blocked_doors() -> void:
+	var doors_to_block: Array[Rect2] = []
+	for d in locked_doors:
+		if d.size != Vector2.ZERO:
+			doors_to_block.append(d)
+	for d in all_doors:
+		if d.size != Vector2.ZERO and not doors_to_block.has(d):
+			doors_to_block.append(d)
+	for guard in guards:
+		if is_instance_valid(guard):
+			guard.set("blocked_doors", doors_to_block.duplicate())
 
 func _load_level(index: int) -> void:
 	_clear_level_nodes()
@@ -474,6 +516,7 @@ func _load_level(index: int) -> void:
 			if child is ColorRect:
 				var cr := child as ColorRect
 				_base_walls.append(Rect2(cr.position, cr.size))
+		_build_wall_occluders()
 
 	if co_op_enabled:
 		if instance.has_meta("coop_switch_pos") and instance.has_meta("coop_door_rect"):
@@ -549,12 +592,13 @@ func _load_level(index: int) -> void:
 				guard.set("target", p1)
 				guard.set("exit_zone", exit_area)
 				guards.append(guard)
+		_sync_guard_blocked_doors()
 
 	var total_levels := LEVEL_SCENES.size()
 	title_label.text = "LIGHTS OUT  |  LEVEL %d: %s" % [index + 1, level_name]
 	status_label.text = "UNDETECTED — stay out of the guards' sight"
 	_refresh_info_label(difficulty, total_levels)
-	help_label.text = "WASD / Arrows: move    Shift / Ctrl: sprint    R: reset level    ESC: pause"
+	help_label.text = "WASD / Arrows: move    Shift / Ctrl: sprint    R: reset level    ESC: pause    F: torch"
 	queue_redraw()
 	_apply_ambient_light()
 	if ambient_slider != null:
@@ -696,7 +740,7 @@ func _spawn_level_lights(index: int) -> void:
 	var alarm := PointLight2D.new()
 	alarm.script = LEVEL_LIGHT_SCRIPT
 	alarm.set("mode", 1)
-	alarm.set("base_energy", 1.5)
+	alarm.set("base_energy", 2.1)
 	alarm.set("alarm_color", Color(1.0, 0.14, 0.14, 1.0))
 	alarm.position = Vector2(
 		clampf(exit_area.get_center().x - 160.0, 80.0, MAP_SIZE.x - 80.0),
@@ -865,6 +909,7 @@ func _process(_delta: float) -> void:
 		key_positions = remaining_keys
 		if not locked_doors.is_empty():
 			locked_doors.clear()
+			_sync_guard_blocked_doors()
 			door_unlocked = true
 			_rebuild_active_walls_and_segments()
 		queue_redraw()
@@ -1019,6 +1064,8 @@ func _go_to_end_screen(escaped: bool) -> void:
 	var flow_node := get_node_or_null("/root/GameFlow")
 	if flow_node != null:
 		flow_node.set("current_level_index", current_level)
+		var is_last_level := current_level >= LEVEL_SCENES.size() - 1
+		flow_node.set("is_final_win", escaped and is_last_level)
 		flow_node.call("finish_level", escaped)
 	if escaped == false:
 		SoundManager.play_caught()

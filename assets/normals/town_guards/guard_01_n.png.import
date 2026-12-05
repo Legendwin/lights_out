@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dvdogdd0dbjwh"
-path="res://.godot/imported/south-east.png-632035f77134978289a326dbaf00e87c.ctex"
+uid="uid://bbjvl3ipcg1va"
+path="res://.godot/imported/guard_01_n.png-42b8a06341964d0c4fdd6e338f7aca8e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/south-east.png"
-dest_files=["res://.godot/imported/south-east.png-632035f77134978289a326dbaf00e87c.ctex"]
+source_file="res://assets/normals/town_guards/guard_01_n.png"
+dest_files=["res://.godot/imported/guard_01_n.png-42b8a06341964d0c4fdd6e338f7aca8e.ctex"]
 
 [params]
 

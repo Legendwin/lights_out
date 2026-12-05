@@ -2,31 +2,23 @@
 
 [ext_resource type="Script" uid="uid://djbnhq2ieqtnl" path="res://scripts/stealth_player.gd" id="1_script"]
 [ext_resource type="Shader" uid="uid://by6b5ogipxy3w" path="res://shaders/custom_lighting.gdshader" id="2_shader"]
-[ext_resource type="Texture2D" uid="uid://dvdogdd0dbjwh" path="res://assets/sprites/south-east.png" id="3_diffuse"]
-[ext_resource type="Texture2D" uid="uid://bgcqk41v2r7rx" path="res://assets/normals/south-east_n.png" id="4_normal"]
-[ext_resource type="Script" uid="uid://dc4b4n57sxqr8" path="res://scripts/level_light.gd" id="5_p47bc"]
+[ext_resource type="Texture2D" uid="uid://c8inu60kidcs1" path="res://assets/sprites/town_guards/guard_03.png" id="3_diffuse"]
+[ext_resource type="Texture2D" uid="uid://55xytw7grjp0" path="res://assets/normals/town_guards/guard_03_n.png" id="4_normal"]
+[ext_resource type="Script" uid="uid://bymsp60rlr7tp" path="res://scripts/sheet_animator.gd" id="9_anim"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_player"]
 radius = 12.0
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_player"]
 shader = ExtResource("2_shader")
-shader_parameter/ambient_color = Color(0.08, 0.08, 0.12, 1)
-shader_parameter/ambient_strength = 0.08
+shader_parameter/ambient_color = Color(0.54901963, 0.6, 0.8509804, 1)
+shader_parameter/ambient_strength = 1.0000000475
 shader_parameter/light_radius = 250.0
-shader_parameter/surface_z_bias = 0.45
+shader_parameter/falloff_power = 1.4
 
 [sub_resource type="CanvasTexture" id="CanvasTexture_player"]
 diffuse_texture = ExtResource("3_diffuse")
 normal_texture = ExtResource("4_normal")
-
-[sub_resource type="Gradient" id="Gradient_75vfm"]
-
-[sub_resource type="GradientTexture2D" id="GradientTexture2D_i0t7e"]
-gradient = SubResource("Gradient_75vfm")
-fill = 1
-fill_from = Vector2(0.5, 0.5)
-fill_to = Vector2(1, 0.5)
 
 [node name="Player" type="CharacterBody2D" unique_id=915772089]
 position = Vector2(80, 43)
@@ -38,8 +30,10 @@ shape = SubResource("CircleShape2D_player")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=2119301063]
 material = SubResource("ShaderMaterial_player")
-scale = Vector2(0.4, 0.4)
 texture = SubResource("CanvasTexture_player")
+hframes = 8
+vframes = 2
+script = ExtResource("9_anim")
 
 [node name="FlashlightOrigin" type="Marker2D" parent="." unique_id=188181787]
 position = Vector2(14, 0)
@@ -49,9 +43,6 @@ position = Vector2(14, 0)
 color = Color(1, 1, 1, 0.19607843)
 
 [node name="TorchLight" type="PointLight2D" parent="." unique_id=1074905600]
-visible = false
 energy = 1.25
 shadow_enabled = true
-texture = SubResource("GradientTexture2D_i0t7e")
 texture_scale = 1.35
-script = ExtResource("5_p47bc")

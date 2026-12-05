@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://eovk7pyigagr"
-path="res://.godot/imported/south-west_mirrored_n.png-2136aca83d4d562779c4d24c7da5510e.ctex"
+uid="uid://t74dcxu63es6"
+path="res://.godot/imported/guard_04.png-dad18fbb9dd9230829e1867f51e7c75c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/normals/south-west_mirrored_n.png"
-dest_files=["res://.godot/imported/south-west_mirrored_n.png-2136aca83d4d562779c4d24c7da5510e.ctex"]
+source_file="res://assets/sprites/town_guards/guard_04.png"
+dest_files=["res://.godot/imported/guard_04.png-dad18fbb9dd9230829e1867f51e7c75c.ctex"]
 
 [params]
 

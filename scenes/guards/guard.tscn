@@ -2,18 +2,19 @@
 
 [ext_resource type="Script" uid="uid://dhnr080bj5ok5" path="res://scripts/guard_ai.gd" id="1_script"]
 [ext_resource type="Shader" uid="uid://by6b5ogipxy3w" path="res://shaders/custom_lighting.gdshader" id="2_shader"]
-[ext_resource type="Texture2D" uid="uid://bmeq50cvbgucw" path="res://assets/sprites/south-west.png" id="3_diffuse"]
-[ext_resource type="Texture2D" uid="uid://resu0yev7kyb" path="res://assets/normals/south-west_n.png" id="4_normal"]
+[ext_resource type="Texture2D" uid="uid://cf63mvopguhqt" path="res://assets/sprites/town_guards/guard_01.png" id="3_diffuse"]
+[ext_resource type="Texture2D" uid="uid://bbjvl3ipcg1va" path="res://assets/normals/town_guards/guard_01_n.png" id="4_normal"]
+[ext_resource type="Script" uid="uid://bymsp60rlr7tp" path="res://scripts/sheet_animator.gd" id="9_anim"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_guard"]
 radius = 12.0
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_guard"]
 shader = ExtResource("2_shader")
-shader_parameter/ambient_color = Color(0.08, 0.08, 0.12, 1)
-shader_parameter/ambient_strength = 0.08
+shader_parameter/ambient_color = Color(0.54901963, 0.6, 0.8509804, 1)
+shader_parameter/ambient_strength = 1.0000000475
 shader_parameter/light_radius = 250.0
-shader_parameter/surface_z_bias = 0.45
+shader_parameter/falloff_power = 1.4
 
 [sub_resource type="CanvasTexture" id="CanvasTexture_guard"]
 diffuse_texture = ExtResource("3_diffuse")
@@ -29,5 +30,11 @@ shape = SubResource("CircleShape2D_guard")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=782237127]
 material = SubResource("ShaderMaterial_guard")
-scale = Vector2(0.4, 0.4)
 texture = SubResource("CanvasTexture_guard")
+hframes = 8
+vframes = 2
+script = ExtResource("9_anim")
+
+[node name="TorchLight" type="PointLight2D" parent="." unique_id=722875445]
+energy = 1.25
+shadow_enabled = true

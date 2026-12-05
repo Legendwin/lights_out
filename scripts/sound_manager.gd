@@ -7,10 +7,12 @@ extends Node
 @export var win_stream: AudioStream
 @export var ui_stream: AudioStream
 @export var footstep_stream: AudioStream
+@export var torch_stream: AudioStream
 
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
 var _last_alert_time: float = -10.0
+var _win_player: AudioStreamPlayer = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -87,6 +89,15 @@ func play_caught() -> void:
 	_play(caught_stream, tone, 1.0, 0.0)
 
 func play_win() -> void:
+	if win_stream == null:
+		for path in [
+			"res://assets/audio/level_win.wav",
+			"res://assets/audio/level_win.ogg",
+		]:
+			if ResourceLoader.exists(path):
+				win_stream = load(path) as AudioStream
+				break
+
 	var tone := _make_tone(523.25, 783.99, 0.28, 0.28, 0)
 	_play(win_stream, tone, 1.0, -1.0)
 
@@ -132,3 +143,34 @@ func play_footstep(is_sprint: bool = false, volume_scale: float = 1.0) -> void:
 	var pitch_jitter := randf_range(0.92, 1.08) + (0.08 if is_sprint else 0.0)
 	var db_offset := linear_to_db(clamped_scale) - (12.0 if not is_sprint else 8.0)
 	_play(footstep_stream, tone, pitch_jitter, db_offset)
+
+func play_torch(is_on: bool) -> void:
+	var tone := _make_tone(480.0, 820.0, 0.045, 0.2, 1) if is_on else _make_tone(620.0, 310.0, 0.045, 0.16, 1)
+	_play(torch_stream, tone, 1.0, -5.0)
+
+func _ensure_win_player() -> AudioStreamPlayer:
+	if _win_player == null or not is_instance_valid(_win_player):
+		_win_player = AudioStreamPlayer.new()
+		_win_player.bus = &"Master"
+		_win_player.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_win_player)
+	return _win_player
+
+func play_win_persistent(stream: AudioStream, loop_audio: bool = false) -> void:
+	if stream == null:
+		return
+	var player := _ensure_win_player()
+	if stream is AudioStreamWAV:
+		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD if loop_audio else AudioStreamWAV.LOOP_DISABLED
+	elif stream is AudioStreamOggVorbis:
+		(stream as AudioStreamOggVorbis).loop = loop_audio
+	elif stream is AudioStreamMP3:
+		(stream as AudioStreamMP3).loop = loop_audio
+	if player.stream == stream and player.playing:
+		return
+	player.stream = stream
+	player.play()
+
+func stop_win_persistent() -> void:
+	if _win_player != null and is_instance_valid(_win_player) and _win_player.playing:
+		_win_player.stop()

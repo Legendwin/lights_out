@@ -72,19 +72,18 @@ collision_mask = 0
 scale = Vector2(34, 258)
 shape = SubResource("Shape_wall")
 
-[node name="Wall3" type="ColorRect" parent="Walls/Wall3" unique_id=2056898182]
-layout_mode = 0
-offset_left = 346.0
-offset_top = 159.0
-offset_right = 380.0
-offset_bottom = 417.0
+[node name="Wall6" type="ColorRect" parent="Walls" unique_id=2056898182]
+offset_left = 906.0
+offset_top = 549.0
+offset_right = 940.0
+offset_bottom = 807.0
 color = Color(0.325, 0.38, 0.439, 1)
 
-[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall3/Wall3" unique_id=152007526]
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall6" unique_id=152007526]
 position = Vector2(17, 129)
 collision_mask = 0
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall3/Wall3/StaticBody2D" unique_id=1643871203]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall6/StaticBody2D" unique_id=1643871203]
 scale = Vector2(34, 258)
 shape = SubResource("Shape_wall")
 
@@ -103,19 +102,18 @@ collision_mask = 0
 scale = Vector2(210, 30)
 shape = SubResource("Shape_wall")
 
-[node name="Wall4" type="ColorRect" parent="Walls/Wall4" unique_id=950577021]
-layout_mode = 0
-offset_left = -109.0
-offset_top = 279.0
-offset_right = 101.0
-offset_bottom = 309.0
+[node name="Wall7" type="ColorRect" parent="Walls" unique_id=950577021]
+offset_left = 730.0
+offset_top = 549.0
+offset_right = 940.0
+offset_bottom = 579.0
 color = Color(0.325, 0.38, 0.439, 1)
 
-[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall4/Wall4" unique_id=730290436]
+[node name="StaticBody2D" type="StaticBody2D" parent="Walls/Wall7" unique_id=730290436]
 position = Vector2(105, 15)
 collision_mask = 0
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall4/Wall4/StaticBody2D" unique_id=892630267]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Walls/Wall7/StaticBody2D" unique_id=892630267]
 scale = Vector2(210, 30)
 shape = SubResource("Shape_wall")
 
