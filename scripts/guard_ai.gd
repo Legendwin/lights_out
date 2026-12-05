@@ -22,6 +22,10 @@ extends CharacterBody2D
 @export var guard_torch_energy: float = 2.6
 @export var guard_torch_scale: float = 4.4
 @export var guard_torch_color: Color = Color(1.0, 0.92, 0.76, 1.0)
+@export var bar_offset_y: float = -40.0
+@export var shader_light_radius: float = 250.0
+@export var shader_falloff_power: float = 1.4
+@export var torch_detection_cone_degrees: float = 55.0
 
 @onready var sprite: Node2D = get_node_or_null("Sprite2D")
 @onready var guard_torch: PointLight2D = get_node_or_null("TorchLight")
@@ -158,12 +162,13 @@ func _patrol_step(delta: float) -> void:
 
 	_move_towards(dest, patrol_speed, delta)
 	
-func _create_cone_light_texture(cone_degrees: float, size: int = 256) -> ImageTexture:
+func _create_cone_light_texture(cone_degrees: float = fov_degrees, size: int = 256) -> ImageTexture:
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var center := Vector2(size * 0.5, size * 0.5)
 	var max_r := size * 0.5
-	var half_rad := deg_to_rad(cone_degrees * 0.5)
-	var feather := deg_to_rad(6.0)
+	var effective_deg := maxf(4.0, cone_degrees - 2.0)
+	var half_rad := deg_to_rad(effective_deg * 0.5)
+	var feather := deg_to_rad(2.0)
 
 	for y in range(size):
 		for x in range(size):
@@ -174,9 +179,9 @@ func _create_cone_light_texture(cone_degrees: float, size: int = 256) -> ImageTe
 			var ang := absf(atan2(offset.y, offset.x))
 			if ang > half_rad + feather:
 				continue
-			var radial_atten := pow(clampf(1.0 - (dist / max_r), 0.0, 1.0), 0.85)
+			var radial_atten := pow(clampf(1.0 - (dist / max_r), 0.0, 1.0), 0.9)
 			var edge_atten := 1.0 - smoothstep(maxf(0.0, half_rad - feather), half_rad + feather, ang)
-			var alpha := clampf(radial_atten * edge_atten * 1.25, 0.0, 1.0)
+			var alpha := clampf(radial_atten * edge_atten * 1.15, 0.0, 1.0)
 			if alpha > 0.001:
 				img.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
 
@@ -189,15 +194,18 @@ func _setup_guard_torch() -> void:
 		guard_torch.add_to_group("lights")
 	guard_torch.texture = _create_cone_light_texture(fov_degrees, 256)
 	guard_torch.enabled = true
-	guard_torch.energy = guard_torch_energy
-	guard_torch.texture_scale = (view_distance * 2.0) / 256.0
-	guard_torch.color = guard_torch_color
 	_sync_guard_torch()
 
 func _sync_guard_torch() -> void:
 	if guard_torch == null or not is_instance_valid(guard_torch):
 		return
-	guard_torch.enabled = visible
+	if guard_torch.texture == null:
+		guard_torch.texture = _create_cone_light_texture(fov_degrees, 256)
+
+	# Cone starts at texture center (radius = 128 px), so view_distance / 128.0 fits the red cone arc
+	guard_torch.texture_scale = view_distance / 128.0
+	guard_torch.energy = guard_torch_energy
+	guard_torch.color = guard_torch_color
 	guard_torch.rotation = facing.angle()
 
 func _move_towards(destination: Vector2, speed: float, delta: float) -> void:
@@ -314,21 +322,96 @@ func _can_see_target() -> bool:
 	query.exclude = [self, target]
 	return space_state.intersect_ray(query).is_empty()
 
+func _is_light_occluded(light_pos: Vector2, target_pos: Vector2, owner_node: Node) -> bool:
+	var space_state := get_world_2d().direct_space_state
+	var query := PhysicsRayQueryParameters2D.create(light_pos, target_pos, wall_collision_mask)
+	var excludes: Array[RID] = [get_rid()]
+	if target != null and is_instance_valid(target) and target is CollisionObject2D:
+		excludes.append((target as CollisionObject2D).get_rid())
+	if owner_node is CollisionObject2D:
+		excludes.append((owner_node as CollisionObject2D).get_rid())
+	query.exclude = excludes
+	return not space_state.intersect_ray(query).is_empty()
+
+func _compute_light_cone_factor(light_node: Node2D, to_target: Vector2) -> float:
+	if to_target.length_squared() <= 0.0001:
+		return 1.0
+	var dir_to_target := to_target.normalized()
+	var parent_node := light_node.get_parent()
+
+	# Player torch cone
+	if parent_node != null and parent_node.has_method("get_torch_world_polygon"):
+		var cone_deg := float(parent_node.get("torch_cone_degrees")) if parent_node.get("torch_cone_degrees") != null else torch_detection_cone_degrees
+		var half_cos := cos(deg_to_rad(cone_deg * 0.5))
+		var edge_cos := cos(deg_to_rad(cone_deg * 0.5 + 8.0))
+		var fwd := Vector2.from_angle(parent_node.global_rotation)
+		var align := fwd.dot(dir_to_target)
+		return clampf(smoothstep(edge_cos, half_cos, align), 0.0, 1.0)
+
+	# Any guard's TorchLight (own torch or another guard's torch)
+	if parent_node != null and light_node.name == "TorchLight" and parent_node.get("facing") != null:
+		var guard_facing: Vector2 = parent_node.get("facing")
+		if guard_facing.length_squared() > 0.0001:
+			var guard_fov := float(parent_node.get("fov_degrees")) if parent_node.get("fov_degrees") != null else fov_degrees
+			var half_cos := cos(deg_to_rad(guard_fov * 0.5))
+			var edge_cos := cos(deg_to_rad(guard_fov * 0.5 + 8.0))
+			var align := guard_facing.normalized().dot(dir_to_target)
+			return clampf(smoothstep(edge_cos, half_cos, align), 0.0, 1.0)
+
+	# Omnidirectional / non-torch lights (lamps, alarm, stress lights)
+	return 1.0
+	
+func _get_effective_light_params() -> Vector2:
+	var out_radius := maxf(shader_light_radius, 1.0)
+	var out_falloff := maxf(shader_falloff_power, 0.01)
+
+	if sprite != null and is_instance_valid(sprite) and sprite.material is ShaderMaterial:
+		var mat := sprite.material as ShaderMaterial
+		var mat_radius: Variant = mat.get_shader_parameter("light_radius")
+		var mat_falloff: Variant = mat.get_shader_parameter("falloff_power")
+		if mat_radius != null:
+			out_radius = maxf(float(mat_radius), 1.0)
+		if mat_falloff != null:
+			out_falloff = maxf(float(mat_falloff), 0.01)
+
+	return Vector2(out_radius, out_falloff)
+
 func _get_target_light_level() -> float:
 	if target == null or not is_instance_valid(target):
 		return ambient_light_level
 
 	var total_light := ambient_light_level
+	var target_pos := target.global_position
+	var params := _get_effective_light_params()
+	var radius := params.x
+	var falloff := params.y
+
 	for light_node in get_tree().get_nodes_in_group("lights"):
-		if light_node is Node2D and light_node.visible:
-			var l2d := light_node as Node2D
-			var energy := float(l2d.get("energy")) if l2d.get("energy") != null else 1.0
-			var texture_scale := float(l2d.get("texture_scale")) if l2d.get("texture_scale") != null else 1.0
-			var effective_radius := 240.0 * texture_scale
-			var d := l2d.global_position.distance_to(target.global_position)
-			if d < effective_radius:
-				var atten := 1.0 - (d / effective_radius)
-				total_light += maxf(energy, 0.0) * atten * atten
+		if not (light_node is CanvasItem):
+			continue
+		var ci := light_node as CanvasItem
+		if not ci.visible:
+			continue
+		if light_node is Light2D and not (light_node as Light2D).enabled:
+			continue
+
+		var l2d := light_node as Node2D
+		if l2d == null:
+			continue
+
+		var to_target := target_pos - l2d.global_position
+		var dist := to_target.length()
+		if dist >= radius:
+			continue
+
+		if _is_light_occluded(l2d.global_position, target_pos, l2d.get_parent()):
+			continue
+
+		var atten := pow(clampf(1.0 - (dist / radius), 0.0, 1.0), falloff)
+		var cone_factor := _compute_light_cone_factor(l2d, to_target)
+
+		var energy := float(l2d.get("energy")) if l2d.get("energy") != null else 1.0
+		total_light += maxf(energy, 0.0) * atten * cone_factor
 
 	return clampf(total_light, 0.0, 2.0)
 	
@@ -445,7 +528,7 @@ func _draw() -> void:
 		draw_polyline(closed, cone_edge, 2.0, true)
 
 	var bar_size := Vector2(36, 5)
-	var bar_pos := Vector2(-bar_size.x * 0.5, -26)
+	var bar_pos := Vector2(-bar_size.x * 0.5, bar_offset_y)
 	draw_rect(Rect2(bar_pos, bar_size), Color(0.08, 0.08, 0.1, 0.85))
 	if detection > 0.0:
 		var fill_color := Color(1.0, 0.25, 0.2) if state == "CHASE" else Color(0.95, 0.75, 0.2)

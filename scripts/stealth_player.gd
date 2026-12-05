@@ -23,6 +23,7 @@ extends CharacterBody2D
 @export var sprint_step_distance: float = 74.0
 @export var torch_enabled: bool = false
 @export var torch_toggle_keycode: Key = KEY_F
+@export var tag_offset_y: float = -40.0
 
 @onready var sprite: Node2D = get_node_or_null("Sprite2D")
 var _animator: SheetAnimator
@@ -278,8 +279,7 @@ func _draw() -> void:
 
 	var tag := "P1" if player_index == 1 else "P2"
 	var tag_color := Color("#ffffff") if player_index == 1 else Color("#8be0ff")
-	draw_string(ThemeDB.fallback_font, Vector2(-8, -22), tag, HORIZONTAL_ALIGNMENT_CENTER, -1, 12, tag_color)
-
+	draw_string(ThemeDB.fallback_font, Vector2(-8, tag_offset_y), tag, HORIZONTAL_ALIGNMENT_CENTER, -1, 12, tag_color)
 	if _is_sprinting:
 		var fill := Color(sprint_ring_color.r, sprint_ring_color.g, sprint_ring_color.b, 0.28)
 		draw_circle(sprint_ring_offset, sprint_ring_radius, fill)

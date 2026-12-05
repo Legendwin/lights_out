@@ -53,7 +53,7 @@ var _last_coop_mode: bool = false
 
 # Step 6: Ambient Light & Light-Count Stress Test state
 var ambient_canvas_modulate: CanvasModulate = null
-var ambient_light_level: float = 0.35
+var ambient_light_level: float = 0.20
 var stress_test_enabled: bool = true
 var stress_light_count: int = 20
 var _stress_lights_root: Node2D = null
@@ -68,6 +68,7 @@ var settings_open := false
 var master_volume: float = 1.0
 var volume_slider: HSlider = null
 var volume_value_label: Label = null
+var _door_occluders: Array[Dictionary] = []
 
 func _ready() -> void:
 	randomize()
@@ -380,6 +381,7 @@ func _clear_level_nodes() -> void:
 	coop_switch_pos_2 = Vector2.ZERO
 	coop_door_rect = Rect2()
 	coop_switch_held = false
+	_door_occluders.clear()
 
 func _get_active_door_rects() -> Array[Rect2]:
 	var active: Array[Rect2] = []
@@ -388,6 +390,38 @@ func _get_active_door_rects() -> Array[Rect2]:
 	if co_op_enabled and coop_door_rect.size != Vector2.ZERO and not coop_switch_held:
 		active.append(coop_door_rect)
 	return active
+	
+func _create_door_occluder(door_rect: Rect2, is_open: bool = false) -> LightOccluder2D:
+	if level_root == null or door_rect.size == Vector2.ZERO:
+		return null
+
+	var occluder := LightOccluder2D.new()
+	occluder.position = door_rect.position
+
+	var poly := OccluderPolygon2D.new()
+	poly.polygon = PackedVector2Array([
+		Vector2.ZERO,
+		Vector2(door_rect.size.x, 0.0),
+		Vector2(door_rect.size.x, door_rect.size.y),
+		Vector2(0.0, door_rect.size.y),
+	])
+	poly.closed = true
+	occluder.occluder = poly
+	occluder.occluder_light_mask = 1
+	occluder.visible = not is_open
+	level_root.add_child(occluder)
+	return occluder
+	
+func _sync_door_occluders() -> void:
+	var locked_open := door_unlocked or locked_doors.is_empty()
+	for entry in _door_occluders:
+		var occ := entry.get("occluder") as LightOccluder2D
+		if occ == null or not is_instance_valid(occ):
+			continue
+		var kind := str(entry.get("type", ""))
+		var is_open := coop_switch_held if kind == "coop" else locked_open
+		occ.visible = not is_open
+		occ.occluder_light_mask = 0 if is_open else 1
 
 func _rebuild_active_walls_and_segments() -> void:
 	walls.clear()
@@ -407,6 +441,9 @@ func _rebuild_active_walls_and_segments() -> void:
 	)
 	_rebuild_door_colliders()
 	_sync_guard_blocked_doors()
+	_rebuild_door_colliders()
+	_sync_guard_blocked_doors()
+	_sync_door_occluders()
 	
 func _build_wall_occluders() -> void:
 	if _walls_node_ref == null or not is_instance_valid(_walls_node_ref):
@@ -509,6 +546,24 @@ func _load_level(index: int) -> void:
 
 	for d in locked_doors:
 		all_doors.append(d)
+		
+	for d in locked_doors:
+		var occ := _create_door_occluder(d, door_unlocked)
+		if occ != null:
+			_door_occluders.append({
+				"type": "locked",
+				"rect": d,
+				"occluder": occ,
+			})
+
+	if co_op_enabled and coop_door_rect.size != Vector2.ZERO:
+		var coop_occ := _create_door_occluder(coop_door_rect, coop_switch_held)
+		if coop_occ != null:
+			_door_occluders.append({
+				"type": "coop",
+				"rect": coop_door_rect,
+				"occluder": coop_occ,
+			})
 
 	_walls_node_ref = instance.get_node_or_null("Walls")
 	if _walls_node_ref != null:
@@ -735,6 +790,7 @@ func _spawn_level_lights(index: int) -> void:
 		lamp.position = pos
 		lamp.texture = tex
 		lamp.texture_scale = 1.4
+		lamp.add_to_group("lights")
 		lights_container.add_child(lamp)
 
 	var alarm := PointLight2D.new()
@@ -749,7 +805,8 @@ func _spawn_level_lights(index: int) -> void:
 	alarm.texture = tex
 	alarm.texture_scale = 2.2
 	lights_container.add_child(alarm)
-
+	
+	alarm.add_to_group("lights")
 	_rebuild_stress_lights(tex)
 
 func _apply_ambient_light() -> void:
@@ -767,6 +824,7 @@ func _rebuild_stress_lights(light_tex: Texture2D = null) -> void:
 
 	if not stress_test_enabled or level_root == null or not is_instance_valid(level_root):
 		return
+		
 
 	var tex := light_tex
 	if tex == null:
@@ -792,6 +850,7 @@ func _rebuild_stress_lights(light_tex: Texture2D = null) -> void:
 		sl.set("mode", i % 2)
 		sl.set("base_energy", 0.75)
 		sl.set("flicker_amount", 0.25)
+		sl.set("casts_shadows", false)
 		sl.position = Vector2(
 			randf_range(80.0, MAP_SIZE.x - 80.0),
 			randf_range(80.0, MAP_SIZE.y - 80.0)

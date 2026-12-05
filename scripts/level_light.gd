@@ -15,11 +15,13 @@ enum LightMode {
 @export var alarm_color: Color = Color(1.0, 0.16, 0.16, 1.0)
 @export var lamp_color: Color = Color(1.0, 0.94, 0.82, 1.0)
 @export var pulse_amplitude: float = 0.75
+@export var casts_shadows: bool = true
 
 var _elapsed: float = 0.0
 var _seed_offset: float = 0.0
 
 func _ready() -> void:
+	shadow_enabled = casts_shadows
 	_seed_offset = randf_range(0.0, 100.0)
 	var t := _elapsed + _seed_offset
 	
