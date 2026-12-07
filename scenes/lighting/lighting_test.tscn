@@ -2,16 +2,25 @@
 
 [ext_resource type="Script" uid="uid://bpvab5lnll3rp" path="res://scripts/visibility_raycaster.gd" id="1_22w8o"]
 [ext_resource type="Shader" uid="uid://by6b5ogipxy3w" path="res://shaders/custom_lighting.gdshader" id="2_7n3rd"]
-[ext_resource type="Texture2D" uid="uid://resu0yev7kyb" path="res://assets/normals/south-west_n.png" id="3_umvty"]
-[ext_resource type="Texture2D" uid="uid://bmeq50cvbgucw" path="res://assets/sprites/south-west.png" id="4_5aja8"]
+[ext_resource type="Texture2D" uid="uid://cf63mvopguhqt" path="res://assets/sprites/town_guards/guard_01.png" id="3_umvty"]
+[ext_resource type="Texture2D" uid="uid://bbjvl3ipcg1va" path="res://assets/normals/town_guards/guard_01_n.png" id="4_5aja8"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_22w8o"]
-render_priority = 0
 shader = ExtResource("2_7n3rd")
+shader_parameter/ambient_color = Color(0.15, 0.18, 0.24, 1)
+shader_parameter/ambient_strength = 0.25
+shader_parameter/light_radius = 360.0
+shader_parameter/falloff_power = 1.1
+shader_parameter/light_height = 48.0
+shader_parameter/diffuse_floor = 0.25
+shader_parameter/cone_strength = 0.0
+shader_parameter/cone_forward = Vector2(1, 0)
+shader_parameter/cone_cos_min = 0.65
+shader_parameter/cone_cos_max = 0.92
 
 [sub_resource type="CanvasTexture" id="CanvasTexture_6dgov"]
-diffuse_texture = ExtResource("4_5aja8")
-normal_texture = ExtResource("3_umvty")
+diffuse_texture = ExtResource("3_umvty")
+normal_texture = ExtResource("4_5aja8")
 
 [sub_resource type="Gradient" id="Gradient_5hqh5"]
 

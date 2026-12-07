@@ -9,6 +9,7 @@ size = Vector2(1, 1)
 [node name="Level2" type="Node2D" unique_id=1926043526]
 metadata/level_name = "THE SHADOW FORTRESS"
 metadata/difficulty = "MEDIUM"
+metadata/lamps = PackedVector2Array(360, 180, 760, 460)
 metadata/spawn = Vector2(90, 560)
 metadata/coop_switch_pos = Vector2(660, 330)
 metadata/coop_door_rect = Rect2(819, 338, 32, 310)
@@ -172,6 +173,7 @@ shape = SubResource("Shape_wall")
 [node name="Guards" type="Node2D" parent="." unique_id=593894150]
 
 [node name="Guard1" parent="Guards" unique_id=1540544166 instance=ExtResource("1_guard")]
+guard_type = 1
 position = Vector2(300, 170)
 patrol_points = PackedVector2Array(300, 170, 490, 170, 490, 225, 300, 225)
 patrol_speed = 100.0
@@ -180,6 +182,7 @@ view_distance = 290.0
 detection_rate = 0.9
 
 [node name="Guard2" parent="Guards" unique_id=682680035 instance=ExtResource("1_guard")]
+guard_type = 2
 position = Vector2(915, 425)
 patrol_points = PackedVector2Array(915, 425, 1020, 425, 1020, 465, 915, 465)
 patrol_speed = 105.0

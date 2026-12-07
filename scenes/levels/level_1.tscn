@@ -9,6 +9,7 @@ size = Vector2(1, 1)
 [node name="Level1" type="Node2D" unique_id=398917850]
 metadata/level_name = "THE TRAINING GROUNDS"
 metadata/difficulty = "EASY"
+metadata/lamps = PackedVector2Array(360, 150, 760, 460)
 metadata/spawn = Vector2(105, 330)
 metadata/coop_switch_pos = Vector2(500, 210)
 metadata/coop_door_rect = Rect2(561, 300, 32, 88)
@@ -135,6 +136,7 @@ shape = SubResource("Shape_wall")
 [node name="Guards" type="Node2D" parent="." unique_id=1945540747]
 
 [node name="Guard1" parent="Guards" unique_id=1258387777 instance=ExtResource("1_guard")]
+guard_type = 1
 position = Vector2(740, 170)
 patrol_points = PackedVector2Array(660, 220, 660, 390, 820, 390, 820, 220)
 patrol_speed = 85.0

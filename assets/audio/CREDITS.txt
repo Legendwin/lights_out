@@ -1,0 +1,11 @@
+Sound credits (both from Pixabay: https://pixabay.com/)
+
+win.mp3
+  Sound Effect by Advik Singh (https://pixabay.com/users/scratchonix-50592769/) from Pixabay
+  Used for: the looping victory track on clearing the final level.
+
+level_win.wav
+  Sound Effect by Universfield (https://pixabay.com/users/universfield-28281460/) from Pixabay
+  Used for: the one-shot sound played when a level is cleared.
+
+All other sound effects (pickups, switches, footsteps, alerts, torch clicks) are generated in code by SoundManager.

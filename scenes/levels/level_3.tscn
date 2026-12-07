@@ -9,6 +9,7 @@ size = Vector2(1, 1)
 [node name="Level3" type="Node2D" unique_id=370762451]
 metadata/level_name = "THE FORBIDDEN CASTLE"
 metadata/difficulty = "HARD"
+metadata/lamps = PackedVector2Array(360, 180, 740, 460, 540, 320)
 metadata/spawn = Vector2(80, 324)
 metadata/coop_switch_pos = Vector2(450, 180)
 metadata/coop_switch_pos_2 = Vector2(1110, 230)
@@ -125,6 +126,7 @@ shape = SubResource("Shape_wall")
 [node name="Guards" type="Node2D" parent="." unique_id=2000542141]
 
 [node name="Guard1" parent="Guards" unique_id=1637566761 instance=ExtResource("1_guard")]
+guard_type = 1
 position = Vector2(300, 120)
 patrol_points = PackedVector2Array(300, 120, 300, 520)
 patrol_speed = 95.0
@@ -133,6 +135,7 @@ view_distance = 250.0
 detection_rate = 0.8
 
 [node name="Guard2" parent="Guards" unique_id=392235846 instance=ExtResource("1_guard")]
+guard_type = 2
 position = Vector2(680, 110)
 patrol_points = PackedVector2Array(680, 110, 680, 520)
 patrol_speed = 100.0
@@ -141,6 +144,7 @@ view_distance = 260.0
 detection_rate = 0.85
 
 [node name="Guard3" parent="Guards" unique_id=2015169478 instance=ExtResource("1_guard")]
+guard_type = 4
 position = Vector2(860, 460)
 patrol_points = PackedVector2Array(860, 460, 1060, 460, 1060, 350, 860, 350)
 patrol_speed = 105.0

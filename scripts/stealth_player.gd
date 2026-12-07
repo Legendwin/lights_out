@@ -16,7 +16,6 @@ extends CharacterBody2D
 @export var sprint_ring_color: Color = Color(0.25, 0.72, 1.0, 0.85)
 @export var turn_speed: float = 16.0
 @export var torch_light_energy: float = 3.6
-@export var torch_light_scale: float = 5.0
 @export var torch_light_color: Color = Color(1.0, 0.95, 0.82, 1.0)
 @export var enable_footsteps: bool = true
 @export var walk_step_distance: float = 56.0

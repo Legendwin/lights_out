@@ -57,6 +57,3 @@ func next_level() -> void:
 		start_game(current_level_index + 1)
 	else:
 		go_to_start_screen()
-
-func has_next_level() -> bool:
-	return last_run_escaped and (last_run_level_index + 1 < levels.size())

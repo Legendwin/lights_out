@@ -2,7 +2,6 @@ extends Node2D
 
 const PLAYER_SCENE := preload("res://scenes/player/player.tscn")
 const LEVEL_LIGHT_SCRIPT := preload("res://scripts/level_light.gd")
-const VISIBILITY_RAYCASTER := preload("res://scripts/visibility_raycaster.gd")
 const LEVEL_SCENES: Array[PackedScene] = [
 	preload("res://scenes/levels/level_1.tscn"),
 	preload("res://scenes/levels/level_2.tscn"),
@@ -68,7 +67,6 @@ var settings_open := false
 var master_volume: float = 1.0
 var volume_slider: HSlider = null
 var volume_value_label: Label = null
-var _door_occluders: Array[Dictionary] = []
 
 func _ready() -> void:
 	randomize()
@@ -220,10 +218,6 @@ func _build_settings_panel(layer: CanvasLayer) -> void:
 	back_btn.custom_minimum_size = Vector2(0, 34)
 	back_btn.pressed.connect(_return_to_pause_menu)
 	vbox.add_child(back_btn)
-
-func _on_toggle_settings_panel() -> void:
-	if settings_panel != null:
-		settings_panel.visible = not settings_panel.visible
 
 func _on_ambient_slider_changed(val: float) -> void:
 	ambient_light_level = val
@@ -381,7 +375,6 @@ func _clear_level_nodes() -> void:
 	coop_switch_pos_2 = Vector2.ZERO
 	coop_door_rect = Rect2()
 	coop_switch_held = false
-	_door_occluders.clear()
 
 func _get_active_door_rects() -> Array[Rect2]:
 	var active: Array[Rect2] = []
@@ -390,38 +383,6 @@ func _get_active_door_rects() -> Array[Rect2]:
 	if co_op_enabled and coop_door_rect.size != Vector2.ZERO and not coop_switch_held:
 		active.append(coop_door_rect)
 	return active
-	
-func _create_door_occluder(door_rect: Rect2, is_open: bool = false) -> LightOccluder2D:
-	if level_root == null or door_rect.size == Vector2.ZERO:
-		return null
-
-	var occluder := LightOccluder2D.new()
-	occluder.position = door_rect.position
-
-	var poly := OccluderPolygon2D.new()
-	poly.polygon = PackedVector2Array([
-		Vector2.ZERO,
-		Vector2(door_rect.size.x, 0.0),
-		Vector2(door_rect.size.x, door_rect.size.y),
-		Vector2(0.0, door_rect.size.y),
-	])
-	poly.closed = true
-	occluder.occluder = poly
-	occluder.occluder_light_mask = 1
-	occluder.visible = not is_open
-	level_root.add_child(occluder)
-	return occluder
-	
-func _sync_door_occluders() -> void:
-	var locked_open := door_unlocked or locked_doors.is_empty()
-	for entry in _door_occluders:
-		var occ := entry.get("occluder") as LightOccluder2D
-		if occ == null or not is_instance_valid(occ):
-			continue
-		var kind := str(entry.get("type", ""))
-		var is_open := coop_switch_held if kind == "coop" else locked_open
-		occ.visible = not is_open
-		occ.occluder_light_mask = 0 if is_open else 1
 
 func _rebuild_active_walls_and_segments() -> void:
 	walls.clear()
@@ -441,9 +402,6 @@ func _rebuild_active_walls_and_segments() -> void:
 	)
 	_rebuild_door_colliders()
 	_sync_guard_blocked_doors()
-	_rebuild_door_colliders()
-	_sync_guard_blocked_doors()
-	_sync_door_occluders()
 	
 func _build_wall_occluders() -> void:
 	if _walls_node_ref == null or not is_instance_valid(_walls_node_ref):
@@ -546,24 +504,6 @@ func _load_level(index: int) -> void:
 
 	for d in locked_doors:
 		all_doors.append(d)
-		
-	for d in locked_doors:
-		var occ := _create_door_occluder(d, door_unlocked)
-		if occ != null:
-			_door_occluders.append({
-				"type": "locked",
-				"rect": d,
-				"occluder": occ,
-			})
-
-	if co_op_enabled and coop_door_rect.size != Vector2.ZERO:
-		var coop_occ := _create_door_occluder(coop_door_rect, coop_switch_held)
-		if coop_occ != null:
-			_door_occluders.append({
-				"type": "coop",
-				"rect": coop_door_rect,
-				"occluder": coop_occ,
-			})
 
 	_walls_node_ref = instance.get_node_or_null("Walls")
 	if _walls_node_ref != null:
@@ -765,12 +705,17 @@ func _spawn_level_lights(index: int) -> void:
 	lights_container.add_child(ambient_canvas_modulate)
 	_apply_ambient_light()
 
-	var lamp_positions: Array[Vector2] = [
-		Vector2(360, 180),
-		Vector2(760, 460),
-	]
-	if index >= 2:
-		lamp_positions.append(Vector2(560, 320))
+	# Lamp positions come from the level scene (metadata "lamps"), so each level can place
+	# them clear of its own walls. Falls back to the old defaults if a level has none.
+	var lamp_positions: Array[Vector2] = []
+	var lamp_meta: Variant = level_root.get_meta("lamps", null)
+	if lamp_meta is PackedVector2Array:
+		for lp in lamp_meta:
+			lamp_positions.append(lp)
+	else:
+		lamp_positions = [Vector2(360, 180), Vector2(760, 460)]
+		if index >= 2:
+			lamp_positions.append(Vector2(560, 320))
 
 	var tex := GradientTexture2D.new()
 	var grad := Gradient.new()
@@ -793,14 +738,15 @@ func _spawn_level_lights(index: int) -> void:
 		lamp.add_to_group("lights")
 		lights_container.add_child(lamp)
 
+	var exit_rect: Rect2 = level_root.get_meta("exit_rect", Rect2(1050, 50, 78, 82))
 	var alarm := PointLight2D.new()
 	alarm.script = LEVEL_LIGHT_SCRIPT
 	alarm.set("mode", 1)
 	alarm.set("base_energy", 2.1)
 	alarm.set("alarm_color", Color(1.0, 0.14, 0.14, 1.0))
 	alarm.position = Vector2(
-		clampf(exit_area.get_center().x - 160.0, 80.0, MAP_SIZE.x - 80.0),
-		clampf(exit_area.get_center().y, 80.0, MAP_SIZE.y - 80.0)
+		clampf(exit_rect.get_center().x - 160.0, 80.0, MAP_SIZE.x - 80.0),
+		clampf(exit_rect.get_center().y, 80.0, MAP_SIZE.y - 80.0)
 	)
 	alarm.texture = tex
 	alarm.texture_scale = 2.2
@@ -848,15 +794,18 @@ func _rebuild_stress_lights(light_tex: Texture2D = null) -> void:
 		var sl := PointLight2D.new()
 		sl.script = LEVEL_LIGHT_SCRIPT
 		sl.set("mode", i % 2)
-		sl.set("base_energy", 0.75)
+		sl.set("base_energy", 1.35)
 		sl.set("flicker_amount", 0.25)
 		sl.set("casts_shadows", false)
+		sl.light_mask = 1
+		sl.range_item_cull_mask = 1
 		sl.position = Vector2(
 			randf_range(80.0, MAP_SIZE.x - 80.0),
 			randf_range(80.0, MAP_SIZE.y - 80.0)
 		)
 		sl.texture = tex
-		sl.texture_scale = 1.15
+		sl.texture_scale = 1.4
+		sl.add_to_group("lights")
 		_stress_lights_root.add_child(sl)
 
 func _nearest_player(from_pos: Vector2, active_players: Array[CharacterBody2D]) -> CharacterBody2D:

@@ -38,10 +38,8 @@ void fragment() {
 void light() {
 	vec4 albedo = texture(TEXTURE, UV);
 
-	// Convert screen-space LIGHT_POSITION.xy to world space via inverse canvas/camera transform
-	// when available; fallback to world_pos offset if needed.
-	vec2 light_wpos = (inverse(CANVAS_MATRIX) * vec4(LIGHT_POSITION.xy, 0.0, 1.0)).xy;
-	vec2 delta_2d = light_wpos - world_pos;
+	// In Godot 4 CanvasItem light(), LIGHT_POSITION.xy and FRAGCOORD.xy are in screen space
+	vec2 delta_2d = LIGHT_POSITION.xy - FRAGCOORD.xy;
 	float dist = length(delta_2d);
 
 	float atten = clamp(1.0 - (dist / max(light_radius, 1.0)), 0.0, 1.0);
@@ -55,7 +53,6 @@ void light() {
 
 	float cone = 1.0;
 	if (cone_strength > 0.001 && dist > 0.001) {
-		// Direction from light to fragment compared against cone_forward
 		vec2 light_to_frag = normalize(-delta_2d);
 		vec2 fwd = normalize(cone_forward);
 		float align = dot(light_to_frag, fwd);

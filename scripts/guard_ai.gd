@@ -20,7 +20,6 @@ extends CharacterBody2D
 @export var guard_step_distance: float = 64.0
 @export var guard_hearing_radius: float = 420.0
 @export var guard_torch_energy: float = 2.6
-@export var guard_torch_scale: float = 4.4
 @export var guard_torch_color: Color = Color(1.0, 0.92, 0.76, 1.0)
 @export var bar_offset_y: float = -40.0
 @export var shader_light_radius: float = 250.0

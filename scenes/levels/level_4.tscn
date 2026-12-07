@@ -9,6 +9,7 @@ size = Vector2(1, 1)
 [node name="Level4" type="Node2D" unique_id=514881535]
 metadata/level_name = "THE CLOCKWORK VAULT"
 metadata/difficulty = "VERY HARD"
+metadata/lamps = PackedVector2Array(360, 180, 760, 470, 560, 320)
 metadata/spawn = Vector2(80, 565)
 metadata/coop_switch_pos_2 = Vector2(940, 90)
 metadata/coop_switch_pos = Vector2(460, 600)
@@ -141,6 +142,7 @@ shape = SubResource("Shape_wall")
 [node name="Guards" type="Node2D" parent="." unique_id=127705308]
 
 [node name="Guard1" parent="Guards" unique_id=1830108904 instance=ExtResource("1_guard")]
+guard_type = 2
 position = Vector2(305, 180)
 patrol_points = PackedVector2Array(305, 180, 340, 180, 340, 560, 305, 560)
 patrol_speed = 135.0
@@ -149,6 +151,7 @@ view_distance = 350.0
 detection_rate = 1.2
 
 [node name="Guard2" parent="Guards" unique_id=203891096 instance=ExtResource("1_guard")]
+guard_type = 4
 position = Vector2(640, 110)
 patrol_points = PackedVector2Array(640, 110, 720, 110, 720, 340, 640, 340)
 patrol_speed = 140.0
@@ -157,6 +160,8 @@ view_distance = 360.0
 detection_rate = 1.25
 
 [node name="Guard3" parent="Guards" unique_id=73234064 instance=ExtResource("1_guard")]
+guard_type = 6
+bar_offset_y = -56.0
 position = Vector2(1025, 275)
 patrol_points = PackedVector2Array(1025, 275, 1080, 275, 1080, 510, 1025, 510)
 patrol_speed = 145.0

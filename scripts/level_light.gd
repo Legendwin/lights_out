@@ -10,8 +10,6 @@ enum LightMode {
 @export_range(0.0, 2.0, 0.01) var flicker_amount: float = 0.28
 @export var flicker_speed: float = 14.0
 @export var pulse_speed: float = 3.0
-@export var min_pulse_energy: float = 0.25
-@export var pulse_peak_multiplier: float = 1.45
 @export var alarm_color: Color = Color(1.0, 0.16, 0.16, 1.0)
 @export var lamp_color: Color = Color(1.0, 0.94, 0.82, 1.0)
 @export var pulse_amplitude: float = 0.75
@@ -31,7 +29,7 @@ func _ready() -> void:
 		energy = lerpf(0.45, base_energy * 1.85, wave)
 	else:
 		color = lamp_color
-	energy = base_energy
+		energy = base_energy
 
 func _process(delta: float) -> void:
 	_elapsed += delta

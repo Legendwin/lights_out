@@ -1,25 +1,25 @@
 # Lights Out — CSSD 315 Computer Graphics (Brief 12)
 
-A top-down 2D stealth and escape game set in the dark, built in **Godot 4**. It supports **1-player** and local **2-player co-op** on a single screen. Players move through dark corridors, toggle cone torches, collect keys, hack terminals, and open doors, while guards with vision cones and dynamic torch lights detect them faster the brighter they are lit.
+A top-down 2D stealth and escape game set in the dark, built in **Godot 4**. It supports **1-player** and local **2-player co-op** on a single screen. Players move through dark corridors, toggle cone torches, collect keys, hack terminals and open doors, while guards with vision cones and their own torch lights detect them faster the brighter they are lit.
 
 ---
 
 ## Run
-Open `project.godot` in the **Standard** build of **Godot 4** and press **F5**. The game starts at the start screen (`scenes/ui/start_screen.tscn`).
+Open `project.godot` in the **Standard** build of **Godot 4** and press **F5**. The game starts at the start screen (`scenes/ui/start_screen.tscn`), where you choose **MODE: 1P SOLO** or **MODE: 2P CO-OP** and press **Play**. Play always starts a new game at Level 1; there is no level select.
 To test lighting and ray-cast shadows on their own, open `scenes/lighting/lighting_test.tscn` and press **F6**.
 
 ## Controls
 
 ### Single-player
 - **WASD / Arrow keys:** move
-- **Shift / Ctrl:** sprint (faster, louder footsteps)
+- **Shift or Ctrl:** sprint (faster, louder footsteps)
 - **F:** toggle the player torch (starts **off**)
 - **R:** restart the current level
 - **ESC:** pause, open Settings and Stress Test
 
 ### Local 2-player co-op
-- **Player 1:** `WASD` to move, `Shift` to sprint, `F` for torch
-- **Player 2:** `Arrow keys` to move, `Ctrl` to sprint
+- **Player 1:** `WASD` to move, `Shift` to sprint, `F` for the torch
+- **Player 2:** `Arrow keys` to move, `Ctrl` to sprint, `/` (Slash) for the torch
 - **Co-op switches:** hold a switch to open the co-op gate while the other player advances. Both players must reach the green exit once the objectives are complete.
 
 ---
@@ -28,37 +28,39 @@ To test lighting and ray-cast shadows on their own, open `scenes/lighting/lighti
 
 | # | Brief requirement | Status |
 |---|---|---|
-| 1 | Own lighting shader: ambient + $\sum$ diffuse $\times$ attenuation, normal-mapped sprites | **Implemented** in `shaders/custom_lighting.gdshader` (formula documented in shader comments). Combines ambient tint with per-light radial attenuation (`250.0` radius, `1.4` falloff), diffuse normal shading ($\max(\text{dot}(\text{normalize}(\text{NORMAL}), \text{to\_light\_3d}), 0.0)$ with a minimum floor and elevated `light_height`), optional cone shaping, and sprite albedo multiplied by `LIGHT_COLOR` and `LIGHT_ENERGY` |
-| 2 | Light types: player torch (cone), flickering lamps, pulsing alarm light | **Implemented.** Player torch toggled with `F` (procedural cone `ImageTexture`), flickering lamps, and a pulsing red alarm light in `scripts/level_light.gd`. Guards also carry active cone `PointLight2D` torches synced to `view_distance` and `fov_degrees` and registered in the `"lights"` group alongside lamps and stress lights |
-| 3 | 2D shadows from visibility polygons (ray casting) | **Implemented** in `scripts/visibility_raycaster.gd` (ray–segment intersection, rays at wall corners) and `scripts/visibility_polygon_2d.gd` (wall segments). In-game guard and torch cones use physics ray queries for wall clipping, and `scripts/level_manager.gd` generates `LightOccluder2D` nodes for static walls and dynamically toggles `LightOccluder2D` occluders for locked/exit doors and co-op gates as they open and close |
-| 4 | Guards with vision cones; detection depends on the light level at the player | **Implemented** in `scripts/guard_ai.gd`: patrol / suspicious / chase states, a detection meter scaled by `_get_target_light_level()` (mirroring the shader's `250.0` radius and `1.4` falloff from the material/exports, checking wall raycast occlusion per light, and applying torch cone alignment across player and all guards' torches), chase to the last-seen position, and wall/exit steering |
+| 1 | Own lighting shader: ambient + sum of diffuse × attenuation, normal-mapped sprites | **Implemented** in `shaders/custom_lighting.gdshader` (formula in the shader comments). It combines an ambient tint with, for every light, radial attenuation (in-game materials: radius 250, falloff power 1.4), a diffuse term max(dot(normal, direction to light), 0) from the normal map (with a light height and a small floor), optional cone shaping, and the sprite colour multiplied by the light colour and energy |
+| 2 | Light types: player torch (cone), flickering lamps, pulsing alarm light | **Implemented.** The player torch (toggled with `F`, or `/` for player 2) and a torch on every guard use cone-shaped light textures generated in code and fitted to the guard's view distance and field of view. Flickering lamps and a pulsing red alarm light are in `scripts/level_light.gd`. Lamp positions are set per level in each level scene's `lamps` metadata |
+| 3 | 2D shadows from visibility polygons (ray casting) | **Implemented in our own code** in `scripts/visibility_raycaster.gd` (ray–segment intersection, rays at wall corners) and `scripts/visibility_polygon_2d.gd` (wall segments). In the game, `level_manager.gd` builds a `LightOccluder2D` for every wall when a level loads, so torches, lamps and the alarm light cast wall shadows. The guard and torch cones use Godot's physics ray queries for wall clipping |
+| 4 | Guards with vision cones; detection depends on the light level at the player | **Implemented** in `scripts/guard_ai.gd`: patrol / suspicious / chase states, a detection meter scaled by `_get_target_light_level()`, chase to the last place the player was seen, and wall and exit steering. The light level uses the same radius and falloff as the shader (read from the sprite material), skips lights blocked by a wall, and scales torches by cone alignment across the player and every guard |
 | 5 | At least 5 levels with keys, doors, objectives; 2-player co-op | **Implemented:** 5 levels (`scenes/levels/level_1.tscn` to `level_5.tscn`) with keys, locked doors, terminals, co-op switches and gates, and 2-player co-op |
-| 6 | Ambient slider and light-count stress test with FPS | **Implemented** in the pause menu: ambient slider (0.05–1.00), stress-light toggle, light count (1–200), master volume control, and live FPS counter |
-| 7 | Art (sprites and normal maps) and sound | **Implemented:** Town Guards character sprites (CC0, see Credits) with normal maps, `SoundManager` autoload for procedural sound effects, footsteps, torch clicks, one-shot level-win audio (`assets/audio/level_win.wav`) on individual level clears, persistent looping final-win audio (`assets/audio/win.mp3`) paired with `BalloonOverlay.gd` on clearing Level 5, and master volume control |
+| 6 | Ambient slider and light-count stress test with FPS | **Implemented** in the pause menu: ambient slider (0.05–1.00), stress-light toggle (on by default), light count (1–200), master volume control and a live FPS counter. The ambient and volume settings are saved between sessions |
+| 7 | Art (sprites and normal maps) and sound | **Implemented:** Town Guards character sprites (CC0, see Credits) with normal maps generated in Laigter, a `SoundManager` autoload for procedural sound effects, footsteps and torch clicks, a one-shot level-win sound (`assets/audio/level_win.wav`) on each level clear, and a looping victory track (`assets/audio/win.mp3`) with `BalloonOverlay.gd` on clearing Level 5 |
 
 ### Known limitations
-- The free character sheets only include the "down" facing, so characters do not turn to face left, right, or up. Facing direction is indicated by the torch and vision cones.
+- The free character sheets only include the "down" facing, so characters do not turn to face left, right or up. Facing is shown by the torch and vision cones.
 
 ---
 
 ## Levels
-1. **Level 1:** patrols, a key, a terminal, and a locked exit.
-2. **Level 2:** more corridors, more guard coverage, and lighting hazards.
+1. **Level 1:** patrols, a key, a terminal and a locked exit.
+2. **Level 2:** more corridors, more guard coverage and lighting hazards.
 3. **Level 3:** multi-lamp lighting, tighter sightlines, faster pursuit.
 4. **Level 4:** multi-key and multi-terminal layout with overlapping guard cones.
-5. **Level 5:** final high-security escape, with a celebration overlay (`BalloonOverlay.gd`) and looping victory audio (`win.mp3`) on completion.
+5. **Level 5:** final high-security escape, with a celebration overlay (`BalloonOverlay.gd`) and looping victory audio on completion.
 
-Collect all keys and complete all terminals to unlock the exit, then reach the green **EXIT**. Level progress, ambient light, and master volume are saved locally in `user://lights_out_progress.cfg`.
+Collect all keys and complete all terminals to unlock the exit, then reach the green **EXIT**. Settings (ambient light and master volume) and the unlocked-level count are saved locally in `user://lights_out_progress.cfg`; starting a new game from the start screen resets the unlocked level but keeps the settings.
+
+**Characters:** the players use `guard_03` (player 1) and `guard_05` (player 2). Guards use four different characters, set per guard with `guard_type` in the level scenes: level 1 uses 1; level 2 uses 1 and 2; level 3 uses 1, 2 and 4; level 4 uses 2, 4 and 6; level 5 uses 1, 2, 4 and 6.
 
 ---
 
 ## Tools & tech stack
 * **Game engine:** Godot 4 (Standard build, GDScript and the Godot Shading Language)
 * **Character art:** Town Guards Vol.1 free sample (CC0), animated from sprite sheets (see Credits)
-* **Normal maps:** Generated per character sheet in `assets/normals/`
-* **Lighting & occlusion:** Custom `canvas_item` shader (`shaders/custom_lighting.gdshader`) with diffuse normal shading, procedural cone `ImageTexture` torches, runtime `LightOccluder2D` generation for walls, and dynamic `LightOccluder2D` toggling for doors and co-op gates
-* **Level and UI visuals:** Drawn in Godot (`_draw()` shapes and Control nodes, including `BalloonOverlay.gd`)
-* **Audio:** Procedural `AudioStreamWAV` synthesis through the `SoundManager` autoload plus custom audio tracks in `assets/audio/` (`level_win.wav` for level clears, `win.mp3` looping on final victory)
+* **Normal maps:** Laigter, generated per character sheet
+* **Lighting and occlusion:** a custom `canvas_item` shader (`shaders/custom_lighting.gdshader`) with diffuse normal shading, cone-shaped torch lights generated in code, and `LightOccluder2D` nodes generated for walls at level load
+* **Level and UI visuals:** drawn in Godot (`_draw()` shapes and Control nodes, including `BalloonOverlay.gd`)
+* **Audio:** procedural `AudioStreamWAV` synthesis through the `SoundManager` autoload, plus `level_win.wav` (level clears) and `win.mp3` (looping on final victory) in `assets/audio/`
 * **Version control:** Git + GitHub
 
 ---
@@ -69,23 +71,20 @@ Collect all keys and complete all terminals to unlock the exit, then reach the g
 lights_out/
 ├── project.godot
 ├── README.md
-├── .editorconfig
 ├── .gitattributes
 ├── .gitignore
 ├── assets/
 │   ├── sprites/
-│   │   ├── south-west.png
 │   │   └── town_guards/   # guard_01.png … guard_06.png sheets + CREDITS.txt
 │   ├── normals/
-│   │   ├── south-west_n.png
 │   │   └── town_guards/   # guard_01_n.png … guard_06_n.png normal-map sheets
-│   └── audio/             # level_win.wav, win.mp3, optional custom effects
+│   └── audio/             # level_win.wav, win.mp3, CREDITS.txt
 ├── scenes/
 │   ├── levels/            # game.tscn, level_1.tscn … level_5.tscn
 │   ├── lighting/          # lighting and visibility-polygon test scene
-│   ├── player/            # player.tscn (PointLight2D torch, animated sprite sheet)
-│   ├── guards/            # guard.tscn (PointLight2D torch, animated sprite sheet)
-│   └── ui/                # start screen, end screen, celebration overlay
+│   ├── player/            # player.tscn (torch light, animated sprite sheet)
+│   ├── guards/            # guard.tscn (torch light, animated sprite sheet)
+│   └── ui/                # start screen, end screen
 ├── scripts/               # guard_ai, stealth_player, sheet_animator, level_manager,
 │                          # level_light, sound_manager, game_flow, BalloonOverlay,
 │                          # coop_level_preview, end_screen, start_screen,
@@ -93,7 +92,7 @@ lights_out/
 └── shaders/               # custom_lighting.gdshader
 ```
 
-Character sheets are $8 \times 2$ grids of $96 \times 96$ frames: row 1 is idle (4 frames), row 2 is walk (8 frames). `scripts/sheet_animator.gd` plays them. Each character sheet is paired with its matching normal-map sheet via `CanvasTexture`.
+Character sheets are 8 columns × 2 rows of 96×96 frames: row 1 is idle (4 frames), row 2 is walk (8 frames). `scripts/sheet_animator.gd` plays them. Each character sheet is paired with its normal-map sheet through a `CanvasTexture`.
 
 ---
 
@@ -112,22 +111,27 @@ Character sheets are $8 \times 2$ grids of $96 \times 96$ frames: row 1 is idle 
    git checkout -b feat/your-feature-name
    ```
 4. **Open in Godot 4:** click **Import** and select `project.godot`. Confirm `GameFlow` and `SoundManager` are enabled under **Project → Project Settings → Globals → Autoload**.
-5. **Commit and open a Pull Request** into `main` when your change is tested. Do not commit temporary files (`*.tmp`).
+5. **Commit and open a Pull Request** into `main` when your change is tested. Temporary `*.tmp` files are git-ignored.
 
 ---
 
 ## Credits
-- **Character sprites:** *Town Guards Vol.1* free sample, licensed **CC0** (public domain). Source, license, and the files used are listed in `assets/sprites/town_guards/CREDITS.txt`. Sprite pixels are unchanged; normal maps were generated for the character sheets.
-- **Sound effects:** generated in code by `SoundManager`, paired with `assets/audio/level_win.wav` and `assets/audio/win.mp3`.
+- **Character sprites:** *Town Guards Vol.1* free sample, licensed **CC0** (public domain). Source, licence and the files used are listed in `assets/sprites/town_guards/CREDITS.txt`. Sprite pixels are unchanged; the normal maps were generated by the group in Laigter.
+- **Sound effects:** generated in code by `SoundManager`.
+- **Win sounds** (from [Pixabay](https://pixabay.com/), full details in `assets/audio/CREDITS.txt`):
+  - `assets/audio/win.mp3`: Sound Effect by [Advik Singh](https://pixabay.com/users/scratchonix-50592769/?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=366449) from [Pixabay](https://pixabay.com//?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=366449)
+  - `assets/audio/level_win.wav`: Sound Effect by [Universfield](https://pixabay.com/users/universfield-28281460/?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=142971) from [Pixabay](https://pixabay.com/sound-effects//?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=142971)
 
 ---
 
 ## Academic integrity and AI declaration
-The lighting shader and the ray-casting visibility code are the group's own work. AI tools were used to explain concepts, review the code, and troubleshoot bugs, as declared in the final report and the weekly build diary. In particular, AI assistance was used for:
-- reviewing `custom_lighting.gdshader` and the raycaster, adding diffuse normal shading with the formula comment, and aligning detection light calculations (`guard_ai.gd`) with shader radius/falloff (`250.0` / `1.4`), wall raycasts, and torch cone facing across all guards;
-- guard AI refinements (chasing the last-seen position instead of the live position, wall steering, fitting the guard cone `PointLight2D` to `view_distance` and `fov_degrees`, and running physics queries in the physics step);
-- restructuring level loading to instance `player.tscn` and `guard.tscn`, auto-generating wall `LightOccluder2D` nodes, dynamically toggling door/co-op gate `LightOccluder2D` nodes, registering level/stress lights in the `"lights"` group, and restoring the input map in `project.godot`;
-- procedural cone torch `ImageTexture` generation in `stealth_player.gd` and `guard_ai.gd`, plus sprite-sheet animation (`sheet_animator.gd`);
-- final-level victory celebration (`BalloonOverlay.gd`, `end_screen.gd`), persistent/level-win audio in `sound_manager.gd`, UI layout cleanup, and documentation.
+The lighting shader and the ray-casting visibility code are the group's own work. AI tools were used to explain concepts, review the code and troubleshoot bugs, as declared in the final report and the weekly build diary. In particular, AI assistance was used for:
+- reviewing `custom_lighting.gdshader` and the raycaster, and aligning the detection light calculation in `guard_ai.gd` with the shader's radius and falloff, wall raycasts and torch cone facing across all guards;
+- guard AI refinements (chasing the last-seen position instead of the live position, wall steering, and running physics queries in the physics step);
+- restructuring level loading to instance `player.tscn` and `guard.tscn`, generating wall `LightOccluder2D` nodes, registering level and stress lights in the `lights` group, and restoring the input map in `project.godot`;
+- per-level lamp positions (`lamps` metadata in each level scene), the alarm light placement fix, and assigning a `guard_type` to each guard;
+- procedural cone torch texture generation and sprite-sheet animation (`sheet_animator.gd`);
+- a full code review that led to fixes for restart-while-held, saved settings, solo sprint keys, the player 2 torch key and the chase-through-walls behaviour;
+- the final-level celebration (`BalloonOverlay.gd`, `end_screen.gd`), level-win and persistent win audio in `sound_manager.gd`, removing unused code, UI layout cleanup and documentation.
 
-Any member can explain and modify the lighting, shadow, and detection code live.
+Any member can explain and modify the lighting, shadow and detection code live.
