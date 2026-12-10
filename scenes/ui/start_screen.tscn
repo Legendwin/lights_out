@@ -65,7 +65,8 @@ text = "QUIT"
 [node name="ControlsLabel" type="Label" parent="CenterContainer/VBoxContainer" unique_id=1880102391]
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
-text = "P1: WASD + Shift   •   P2: Arrows + R-Shift   •   R: Reset   •   F: Torch"
+text = "P1: WASD + Shift   •   P2: Arrows + CTRL   •   R: Reset   •   Esc: Pause / Menu
+Online Co-op: Share IP & Port → Connect"
 horizontal_alignment = 1
 
 [connection signal="pressed" from="CenterContainer/VBoxContainer/ModeToggleButton" to="." method="_on_mode_toggle_button_pressed"]

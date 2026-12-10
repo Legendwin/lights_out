@@ -9,7 +9,7 @@ extends CharacterBody2D
 @export var ambient_light_level: float = 0.35
 @export var wall_collision_mask: int = 1
 @export var sprite_angle_offset: float = 0.0
-@export_range(1, 6) var guard_type: int = 1 # which Town Guards character this guard uses
+@export_range(1, 6) var guard_type: int = 1
 @export var exit_margin: float = 18.0
 @export var patrol_color: Color = Color("#ff5c5c")
 @export var suspicious_color: Color = Color("#ffaa33")
@@ -58,8 +58,6 @@ func _ready() -> void:
 			load("res://assets/normals/town_guards/guard_%02d_n.png" % guard_type))
 	_apply_guard_color()
 	_update_vision_cone()
-	# The old placeholder sprite was drawn additive so it stayed visible in the dark.
-	# The sheet characters keep the lighting shader instead.
 	if _animator == null:
 		_enable_additive_sprite(sprite)
 
@@ -110,6 +108,14 @@ func _physics_process(delta: float) -> void:
 	_update_vision_cone()
 	queue_redraw()
 
+func refresh_remote_visuals() -> void:
+	if sprite != null:
+		sprite.rotation = facing.angle() + sprite_angle_offset
+	_sync_guard_torch()
+	_apply_guard_color()
+	_update_vision_cone()
+	queue_redraw()
+
 func _get_blocked_rects() -> Array[Rect2]:
 	var rects: Array[Rect2] = []
 	if exit_zone.size != Vector2.ZERO:
@@ -147,7 +153,7 @@ func _eject_from_exit_zone() -> void:
 	if clamped != global_position:
 		global_position = clamped
 		velocity = Vector2.ZERO
-	
+
 func _patrol_step(delta: float) -> void:
 	if patrol_points.is_empty():
 		velocity = Vector2.ZERO
@@ -160,7 +166,7 @@ func _patrol_step(delta: float) -> void:
 		dest = _clamp_point_outside_blocked(patrol_points[patrol_index])
 
 	_move_towards(dest, patrol_speed, delta)
-	
+
 func _create_cone_light_texture(cone_degrees: float = fov_degrees, size: int = 256) -> ImageTexture:
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var center := Vector2(size * 0.5, size * 0.5)
@@ -201,7 +207,6 @@ func _sync_guard_torch() -> void:
 	if guard_torch.texture == null:
 		guard_torch.texture = _create_cone_light_texture(fov_degrees, 256)
 
-	# Cone starts at texture center (radius = 128 px), so view_distance / 128.0 fits the red cone arc
 	guard_torch.texture_scale = view_distance / 128.0
 	guard_torch.energy = guard_torch_energy
 	guard_torch.color = guard_torch_color
@@ -218,9 +223,10 @@ func _move_towards(destination: Vector2, speed: float, delta: float) -> void:
 	var desired_dir := offset / distance
 	var move_dir := _steer_around_walls_and_exit(desired_dir)
 
-	facing = move_dir
-	if sprite != null:
-		sprite.rotation = facing.angle() + sprite_angle_offset
+	if move_dir.length_squared() > 0.0001:
+		facing = move_dir.normalized()
+		if sprite != null:
+			sprite.rotation = facing.angle() + sprite_angle_offset
 
 	var prev_pos := global_position
 	velocity = move_dir * minf(speed, distance / maxf(delta, 0.001))
@@ -247,16 +253,20 @@ func _move_towards(destination: Vector2, speed: float, delta: float) -> void:
 		var tangent := Vector2(-normal.y, normal.x)
 		if tangent.dot(desired_dir) < 0.0:
 			tangent = -tangent
-		facing = tangent.normalized()
-		if sprite != null:
-			sprite.rotation = facing.angle() + sprite_angle_offset
-		velocity = facing * minf(speed * 0.85, distance / maxf(delta, 0.001))
-		move_and_slide()
+		if tangent.length_squared() > 0.0001:
+			facing = tangent.normalized()
+			if sprite != null:
+				sprite.rotation = facing.angle() + sprite_angle_offset
+			velocity = facing * minf(speed * 0.85, distance / maxf(delta, 0.001))
+			move_and_slide()
 
 	if global_position.distance_to(_last_pos) < 1.0 and get_slide_collision_count() > 0:
 		_stuck_timer += delta
 		if _stuck_timer >= 0.25:
 			_stuck_timer = 0.0
+			var hit_normal := get_slide_collision(0).get_normal()
+			if hit_normal.length_squared() > 0.001:
+				global_position += hit_normal.normalized() * 6.0
 			if state == "PATROL" and not patrol_points.is_empty():
 				patrol_index = (patrol_index + 1) % patrol_points.size()
 			elif state == "SUSPICIOUS":
@@ -277,6 +287,8 @@ func _would_enter_exit(dir: Vector2, feeler_dist: float) -> bool:
 	return false
 
 func _steer_around_walls_and_exit(desired_dir: Vector2) -> Vector2:
+	if not is_inside_tree() or get_world_2d() == null:
+		return desired_dir
 	var feeler_dist := 28.0
 	var space_state := get_world_2d().direct_space_state
 
@@ -305,6 +317,8 @@ func _steer_around_walls_and_exit(desired_dir: Vector2) -> Vector2:
 func _can_see_target() -> bool:
 	if target == null or not is_instance_valid(target):
 		return false
+	if not is_inside_tree() or get_world_2d() == null:
+		return false
 
 	var to_target := target.global_position - global_position
 	var dist := to_target.length()
@@ -322,6 +336,8 @@ func _can_see_target() -> bool:
 	return space_state.intersect_ray(query).is_empty()
 
 func _is_light_occluded(light_pos: Vector2, target_pos: Vector2, owner_node: Node) -> bool:
+	if not is_inside_tree() or get_world_2d() == null:
+		return false
 	var space_state := get_world_2d().direct_space_state
 	var query := PhysicsRayQueryParameters2D.create(light_pos, target_pos, wall_collision_mask)
 	var excludes: Array[RID] = [get_rid()]
@@ -338,7 +354,6 @@ func _compute_light_cone_factor(light_node: Node2D, to_target: Vector2) -> float
 	var dir_to_target := to_target.normalized()
 	var parent_node := light_node.get_parent()
 
-	# Player torch cone
 	if parent_node != null and parent_node.has_method("get_torch_world_polygon"):
 		var cone_deg := float(parent_node.get("torch_cone_degrees")) if parent_node.get("torch_cone_degrees") != null else torch_detection_cone_degrees
 		var half_cos := cos(deg_to_rad(cone_deg * 0.5))
@@ -347,7 +362,6 @@ func _compute_light_cone_factor(light_node: Node2D, to_target: Vector2) -> float
 		var align := fwd.dot(dir_to_target)
 		return clampf(smoothstep(edge_cos, half_cos, align), 0.0, 1.0)
 
-	# Any guard's TorchLight (own torch or another guard's torch)
 	if parent_node != null and light_node.name == "TorchLight" and parent_node.get("facing") != null:
 		var guard_facing: Vector2 = parent_node.get("facing")
 		if guard_facing.length_squared() > 0.0001:
@@ -357,9 +371,8 @@ func _compute_light_cone_factor(light_node: Node2D, to_target: Vector2) -> float
 			var align := guard_facing.normalized().dot(dir_to_target)
 			return clampf(smoothstep(edge_cos, half_cos, align), 0.0, 1.0)
 
-	# Omnidirectional / non-torch lights (lamps, alarm, stress lights)
 	return 1.0
-	
+
 func _get_effective_light_params() -> Vector2:
 	var out_radius := maxf(shader_light_radius, 1.0)
 	var out_falloff := maxf(shader_falloff_power, 0.01)
@@ -413,7 +426,7 @@ func _get_target_light_level() -> float:
 		total_light += maxf(energy, 0.0) * atten * cone_factor
 
 	return clampf(total_light, 0.0, 2.0)
-	
+
 func _get_current_guard_color() -> Color:
 	match state:
 		"CHASE":
@@ -422,7 +435,7 @@ func _get_current_guard_color() -> Color:
 			return suspicious_color
 		_:
 			return patrol_color
-			
+
 func _apply_bright_sprite_color(target_sprite: Node2D, base_color: Color, boost: float = 1.45) -> void:
 	if target_sprite == null:
 		return
@@ -432,7 +445,7 @@ func _apply_bright_sprite_color(target_sprite: Node2D, base_color: Color, boost:
 		base_color.b * boost,
 		base_color.a
 	)
-	
+
 func _enable_additive_sprite(target_sprite: CanvasItem) -> void:
 	if target_sprite == null:
 		return
@@ -443,7 +456,6 @@ func _enable_additive_sprite(target_sprite: CanvasItem) -> void:
 func _apply_guard_color() -> void:
 	var c := _get_current_guard_color()
 	if _animator != null:
-		# Sheet characters: only a gentle tint so the state still reads (red / orange / white)
 		_animator.modulate = Color.WHITE.lerp(c, 0.3)
 		return
 	if sprite != null:
@@ -452,6 +464,8 @@ func _apply_guard_color() -> void:
 func _update_vision_cone() -> void:
 	_cone_points.clear()
 	_cone_points.append(Vector2.ZERO)
+	if not is_inside_tree() or get_world_2d() == null:
+		return
 
 	var segments := 24
 	var half_fov := deg_to_rad(fov_degrees * 0.5)
@@ -471,7 +485,7 @@ func _update_vision_cone() -> void:
 			end_pt = hit.position
 
 		_cone_points.append(to_local(end_pt))
-		
+
 func get_vision_world_polygon() -> PackedVector2Array:
 	var poly := PackedVector2Array()
 	for pt in _cone_points:
@@ -532,7 +546,7 @@ func _draw() -> void:
 	if detection > 0.0:
 		var fill_color := Color(1.0, 0.25, 0.2) if state == "CHASE" else Color(0.95, 0.75, 0.2)
 		draw_rect(Rect2(bar_pos, Vector2(bar_size.x * detection, bar_size.y)), fill_color)
-		
+
 	var guard_col := _get_current_guard_color()
 	if sprite == null:
 		draw_circle(Vector2.ZERO, guard_body_radius, guard_col)

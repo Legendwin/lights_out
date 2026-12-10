@@ -8,18 +8,21 @@ extends Control
 @onready var menu_button: Button = $CenterContainer/VBoxContainer/MenuButton
 
 func _ready() -> void:
-	next_button.pressed.connect(func() -> void:
-		_set_win_screen_audio(false)
-		GameFlow.next_level()
-	)
-	retry_button.pressed.connect(func() -> void:
-		_set_win_screen_audio(false)
-		GameFlow.retry_level()
-	)
-	menu_button.pressed.connect(func() -> void:
-		_set_win_screen_audio(false)
-		GameFlow.go_to_start_screen()
-	)
+	if next_button != null:
+		next_button.pressed.connect(func() -> void:
+			_set_win_screen_audio(false)
+			GameFlow.request_next_level()
+		)
+	if retry_button != null:
+		retry_button.pressed.connect(func() -> void:
+			_set_win_screen_audio(false)
+			GameFlow.request_retry_level()
+		)
+	if menu_button != null:
+		menu_button.pressed.connect(func() -> void:
+			_set_win_screen_audio(false)
+			GameFlow.request_start_screen()
+		)
 
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	detail_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -38,7 +41,8 @@ func _ready() -> void:
 		if not is_final:
 			detail_label.text = "Level %d unlocked." % (level_num + 1)
 			detail_label.add_theme_color_override("font_color", Color("#cbd6e2"))
-			next_button.visible = true
+			if next_button != null:
+				next_button.visible = true
 			congrats_label.visible = false
 		else:
 			congrats_label.text = "CONGRATULATIONS — YOU HAVE WON 🎉🎉🎉"
@@ -46,14 +50,17 @@ func _ready() -> void:
 			detail_label.text = "All levels completed!"
 			detail_label.add_theme_color_override("font_color", Color("#b9c7d8"))
 			congrats_label.visible = true
-			next_button.visible = false
-			retry_button.visible = false
+			if next_button != null:
+				next_button.visible = false
+			if retry_button != null:
+				retry_button.visible = false
 			_set_win_screen_audio(true)
 	else:
 		title_label.text = "CAUGHT — LEVEL %d FAILED" % level_num
 		title_label.add_theme_color_override("font_color", Color("#ff6666"))
 		detail_label.text = "Stay out of guard vision cones and keep light levels low."
-		next_button.visible = false
+		if next_button != null:
+			next_button.visible = false
 		congrats_label.visible = false
 
 func _set_win_screen_audio(active: bool) -> void:

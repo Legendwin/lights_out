@@ -1,3 +1,4 @@
+
 extends Sprite2D
 class_name SheetAnimator
 
@@ -39,8 +40,8 @@ func _process(delta: float) -> void:
 	global_rotation = 0.0
 	var moving := _body != null and _body.velocity.length() > move_threshold
 	_time += delta
-	var frames := walk_frames if moving else idle_frames
+	var frames := maxi(walk_frames if moving else idle_frames, 1)
 	var fps := walk_fps if moving else idle_fps
 	var column := int(_time * fps) % frames
 	var row := 1 if moving else 0
-	frame = row * hframes + column
+	frame = row * maxi(hframes, 1) + column

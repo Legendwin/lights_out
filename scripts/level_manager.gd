@@ -11,6 +11,7 @@ const LEVEL_SCENES: Array[PackedScene] = [
 ]
 const MAP_SIZE := Vector2(1152, 648)
 const SAVE_PATH := "user://lights_out_progress.cfg"
+const GUARD_SYNC_INTERVAL := 0.1 # guard snapshots are sent 10 times a second (unreliable)
 
 var current_level := 0
 var level_root: Node2D
@@ -35,6 +36,7 @@ var title_label: Label
 var status_label: Label
 var info_label: Label
 var help_label: Label
+var coop_disconnect_label: Label
 var esc_layer: CanvasLayer
 var esc_panel: PanelContainer
 var esc_open := false
@@ -49,8 +51,12 @@ var coop_switch_radius: float = 26.0
 var coop_door_rect: Rect2 = Rect2()
 var coop_switch_held: bool = false
 var _last_coop_mode: bool = false
+var _guard_sync_timer: float = 0.0
+var _last_status_broadcast: String = ""
+var _remote_ready: bool = false # host: the client has loaded this level and can receive state
+var _got_server_state: bool = false # client: the host has sent us its first state for this level
+var _ready_ping_timer: float = 0.0
 
-# Step 6: Ambient Light & Light-Count Stress Test state
 var ambient_canvas_modulate: CanvasModulate = null
 var ambient_light_level: float = 0.20
 var stress_test_enabled: bool = true
@@ -67,12 +73,17 @@ var settings_open := false
 var master_volume: float = 1.0
 var volume_slider: HSlider = null
 var volume_value_label: Label = null
+var day_mode: bool = false
+var day_night_btn: Button = null
+var baked_light_map_enabled: bool = false
+var baked_light_btn: Button = null
+var _baked_light_sprite: Sprite2D = null
+var _static_lamp_lights: Array[PointLight2D] = []
 
 func _ready() -> void:
 	randomize()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_restart_input_action()
-	_load_progress()
 	_build_hud()
 	_load_progress()
 	var flow_node := get_node_or_null("/root/GameFlow")
@@ -81,11 +92,12 @@ func _ready() -> void:
 		co_op_enabled = bool(flow_node.get("co_op_enabled"))
 	else:
 		current_level = 0
-		co_op_enabled = false
+		co_op_enabled = CoopNetwork.is_coop_enabled()
 
 	_last_coop_mode = co_op_enabled
 
 	_load_level(current_level)
+	_wire_level_multiplayer()
 
 func _ensure_restart_input_action() -> void:
 	if not InputMap.has_action("restart"):
@@ -109,24 +121,32 @@ func _build_hud() -> void:
 	title_label.add_theme_font_size_override("font_size", 23)
 	title_label.add_theme_color_override("font_color", Color("#e0eaf7"))
 	layer.add_child(title_label)
-	
+
 	status_label = Label.new()
 	status_label.position = Vector2(24, 48)
 	status_label.add_theme_font_size_override("font_size", 17)
 	layer.add_child(status_label)
-	
+
 	info_label = Label.new()
 	info_label.position = Vector2(24, 76)
 	info_label.add_theme_font_size_override("font_size", 14)
 	info_label.add_theme_color_override("font_color", Color("#b9c7d8"))
 	layer.add_child(info_label)
-	
+
+	coop_disconnect_label = Label.new()
+	coop_disconnect_label.position = Vector2(24, 102)
+	coop_disconnect_label.visible = false
+	coop_disconnect_label.process_mode = Node.PROCESS_MODE_ALWAYS
+	coop_disconnect_label.add_theme_font_size_override("font_size", 15)
+	coop_disconnect_label.add_theme_color_override("font_color", Color("#ff6b6b"))
+	layer.add_child(coop_disconnect_label)
+
 	help_label = Label.new()
 	help_label.position = Vector2(24, 610)
 	help_label.add_theme_font_size_override("font_size", 14)
 	help_label.add_theme_color_override("font_color", Color("#d0d8e3"))
 	layer.add_child(help_label)
-	
+
 	fps_label = Label.new()
 	fps_label.text = "FPS: --"
 	fps_label.position = Vector2(620, 18)
@@ -134,9 +154,16 @@ func _build_hud() -> void:
 	fps_label.add_theme_font_size_override("font_size", 16)
 	fps_label.add_theme_color_override("font_color", Color("#8fd3ff"))
 	layer.add_child(fps_label)
-	
+
 	_build_settings_panel(layer)
 	_build_esc_menu(layer)
+
+func _show_coop_disconnect_alert(msg: String) -> void:
+	if coop_disconnect_label != null:
+		coop_disconnect_label.text = msg
+		coop_disconnect_label.visible = true
+	if status_label != null:
+		status_label.text = msg
 
 func _build_settings_panel(layer: CanvasLayer) -> void:
 	settings_panel = PanelContainer.new()
@@ -148,15 +175,32 @@ func _build_settings_panel(layer: CanvasLayer) -> void:
 	settings_panel.custom_minimum_size = Vector2(300, 220)
 	layer.add_child(settings_panel)
 
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 24)
+	margin.add_theme_constant_override("margin_right", 24)
+	margin.add_theme_constant_override("margin_top", 20)
+	margin.add_theme_constant_override("margin_bottom", 20)
+	settings_panel.add_child(margin)
+
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 8)
-	settings_panel.add_child(vbox)
+	margin.add_child(vbox)
 
 	var heading := Label.new()
 	heading.text = "SETTINGS / STRESS"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_theme_font_size_override("font_size", 18)
 	vbox.add_child(heading)
+
+	day_night_btn = Button.new()
+	day_night_btn.text = "TIME OF DAY: NIGHT"
+	day_night_btn.pressed.connect(_on_day_night_toggle_pressed)
+	vbox.add_child(day_night_btn)
+
+	baked_light_btn = Button.new()
+	baked_light_btn.text = "BAKED LIGHT MAP: OFF"
+	baked_light_btn.pressed.connect(_on_baked_light_toggle_pressed)
+	vbox.add_child(baked_light_btn)
 
 	var amb_header := HBoxContainer.new()
 	var amb_title := Label.new()
@@ -194,7 +238,7 @@ func _build_settings_panel(layer: CanvasLayer) -> void:
 	count_row.add_child(count_lbl)
 	count_row.add_child(stress_count_spin)
 	vbox.add_child(count_row)
-	
+
 	var vol_header := HBoxContainer.new()
 	var vol_title := Label.new()
 	vol_title.text = "Master Volume:"
@@ -223,18 +267,24 @@ func _on_ambient_slider_changed(val: float) -> void:
 	ambient_light_level = val
 	_apply_ambient_light()
 	_save_progress()
+	if _is_online_server():
+		_broadcast_coop_state()
 
 func _on_stress_toggle_pressed() -> void:
 	stress_test_enabled = not stress_test_enabled
 	if stress_toggle_btn != null:
 		stress_toggle_btn.text = "STRESS LIGHTS: OFF" if not stress_test_enabled else "STRESS LIGHTS: ON"
 	_rebuild_stress_lights()
+	if _is_online_server():
+		_broadcast_coop_state()
 
 func _on_stress_count_changed(val: float) -> void:
 	stress_light_count = int(val)
 	if stress_test_enabled:
 		_rebuild_stress_lights()
-		
+	if _is_online_server():
+		_broadcast_coop_state()
+
 func _on_volume_slider_changed(val: float) -> void:
 	var bus_idx := AudioServer.get_bus_index(&"Master")
 	if bus_idx >= 0:
@@ -257,9 +307,16 @@ func _build_esc_menu(layer: CanvasLayer) -> void:
 	esc_panel.custom_minimum_size = Vector2(300, 170)
 	layer.add_child(esc_panel)
 
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 24)
+	margin.add_theme_constant_override("margin_right", 24)
+	margin.add_theme_constant_override("margin_top", 20)
+	margin.add_theme_constant_override("margin_bottom", 20)
+	esc_panel.add_child(margin)
+
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 12)
-	esc_panel.add_child(vbox)
+	vbox.add_theme_constant_override("separation", 10)
+	margin.add_child(vbox)
 
 	var heading := Label.new()
 	heading.text = "PAUSED"
@@ -272,7 +329,7 @@ func _build_esc_menu(layer: CanvasLayer) -> void:
 	resume_btn.custom_minimum_size = Vector2(0, 38)
 	resume_btn.pressed.connect(_close_esc_menu)
 	vbox.add_child(resume_btn)
-	
+
 	var settings_btn := Button.new()
 	settings_btn.text = "SETTINGS / STRESS"
 	settings_btn.custom_minimum_size = Vector2(0, 38)
@@ -316,7 +373,7 @@ func _close_esc_menu() -> void:
 		esc_panel.visible = false
 	get_tree().paused = false
 	SoundManager.play_ui()
-	
+
 func _open_settings_panel() -> void:
 	settings_open = true
 	if esc_panel != null:
@@ -325,7 +382,7 @@ func _open_settings_panel() -> void:
 		settings_panel.visible = true
 	get_tree().paused = true
 	SoundManager.play_ui()
-	
+
 func _return_to_pause_menu() -> void:
 	settings_open = false
 	if settings_panel != null:
@@ -338,6 +395,7 @@ func _return_to_pause_menu() -> void:
 func _exit_to_main_screen() -> void:
 	get_tree().paused = false
 	esc_open = false
+	CoopNetwork.stop_online_session(self)
 	var flow_node := get_node_or_null("/root/GameFlow")
 	if flow_node != null:
 		flow_node.call("go_to_start_screen")
@@ -352,6 +410,7 @@ func _clear_level_nodes() -> void:
 	ambient_canvas_modulate = null
 
 	if level_root != null:
+		level_root.name = &"ClearedLevel"
 		level_root.queue_free()
 	level_root = null
 	guards.clear()
@@ -375,6 +434,9 @@ func _clear_level_nodes() -> void:
 	coop_switch_pos_2 = Vector2.ZERO
 	coop_door_rect = Rect2()
 	coop_switch_held = false
+	_last_status_broadcast = ""
+	_baked_light_sprite = null
+	_static_lamp_lights.clear()
 
 func _get_active_door_rects() -> Array[Rect2]:
 	var active: Array[Rect2] = []
@@ -402,7 +464,9 @@ func _rebuild_active_walls_and_segments() -> void:
 	)
 	_rebuild_door_colliders()
 	_sync_guard_blocked_doors()
-	
+	if level_root != null and not _static_lamp_lights.is_empty():
+		_sync_baked_light_state()
+
 func _build_wall_occluders() -> void:
 	if _walls_node_ref == null or not is_instance_valid(_walls_node_ref):
 		return
@@ -455,7 +519,7 @@ func _rebuild_door_colliders() -> void:
 		col.shape = shape
 		body.add_child(col)
 		_door_colliders_root.add_child(body)
-		
+
 func _sync_guard_blocked_doors() -> void:
 	var doors_to_block: Array[Rect2] = []
 	for d in locked_doors:
@@ -468,20 +532,33 @@ func _sync_guard_blocked_doors() -> void:
 		if is_instance_valid(guard):
 			guard.set("blocked_doors", doors_to_block.duplicate())
 
+func _safe_p2_spawn(spawn_pos: Vector2) -> Vector2:
+	var offset_x := -36.0 if spawn_pos.x > 110.0 else 36.0
+	var candidate := spawn_pos + Vector2(offset_x, 0.0)
+	return Vector2(
+		clampf(candidate.x, 48.0, MAP_SIZE.x - 48.0),
+		clampf(candidate.y, 48.0, MAP_SIZE.y - 48.0)
+	)
+
 func _load_level(index: int) -> void:
 	_clear_level_nodes()
 	_close_esc_menu()
 	caught = false
 	completed = false
+	_remote_ready = false
+	_got_server_state = false
+	_ready_ping_timer = 0.0
+	_guard_sync_timer = 0.0
 
 	var flow_node := get_node_or_null("/root/GameFlow")
 	if flow_node != null:
 		co_op_enabled = bool(flow_node.get("co_op_enabled"))
 	else:
-		co_op_enabled = false
+		co_op_enabled = CoopNetwork.is_coop_enabled()
 
 	var scene_res: PackedScene = LEVEL_SCENES[index]
 	var instance := scene_res.instantiate() as Node2D
+	instance.name = "ActiveLevel"
 	instance.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(instance)
 	level_root = instance
@@ -559,6 +636,7 @@ func _load_level(index: int) -> void:
 	_rebuild_active_walls_and_segments()
 
 	var p1 := PLAYER_SCENE.instantiate() as CharacterBody2D
+	p1.name = "Player1"
 	p1.position = spawn_pos
 	p1.process_mode = Node.PROCESS_MODE_PAUSABLE
 	if p1.has_method("set"):
@@ -570,14 +648,19 @@ func _load_level(index: int) -> void:
 
 	if co_op_enabled:
 		var p2 := PLAYER_SCENE.instantiate() as CharacterBody2D
-		p2.position = spawn_pos + Vector2(-36.0, 0.0)
+		p2.name = "Player2"
+		p2.position = _safe_p2_spawn(spawn_pos)
 		p2.process_mode = Node.PROCESS_MODE_PAUSABLE
 		if p2.has_method("set"):
 			p2.set("player_index", 2)
+			p2.set("allow_arrow_fallback", true)
 		p2.modulate = Color(0.68, 0.88, 1.0, 1.0)
 		level_root.add_child(p2)
 		players.append(p2)
 
+	_apply_coop_selection_to_level()
+
+	var is_client_peer := CoopNetwork.is_online_active(self) and not _is_online_server()
 	var guards_node := instance.get_node_or_null("Guards")
 	if guards_node != null:
 		for child in guards_node.get_children():
@@ -586,6 +669,7 @@ func _load_level(index: int) -> void:
 				guard.process_mode = Node.PROCESS_MODE_PAUSABLE
 				guard.set("target", p1)
 				guard.set("exit_zone", exit_area)
+				guard.set_physics_process(not is_client_peer)
 				guards.append(guard)
 		_sync_guard_blocked_doors()
 
@@ -593,13 +677,15 @@ func _load_level(index: int) -> void:
 	title_label.text = "LIGHTS OUT  |  LEVEL %d: %s" % [index + 1, level_name]
 	status_label.text = "UNDETECTED — stay out of the guards' sight"
 	_refresh_info_label(difficulty, total_levels)
-	help_label.text = "WASD / Arrows: move    Shift / Ctrl: sprint    R: reset level    ESC: pause    F: torch"
+	help_label.text = "WASD / Arrows: move    Shift / CTRL: sprint    R: reset level    ESC: pause    F: torch"
 	queue_redraw()
 	_apply_ambient_light()
 	if ambient_slider != null:
 		ambient_slider.set_value_no_signal(ambient_light_level)
 	_apply_master_volume()
-	
+	if _is_online_server():
+		_broadcast_coop_state()
+
 func _sync_unlocked_level_to_flow() -> void:
 	var flow_node := get_node_or_null("/root/GameFlow")
 	if flow_node != null:
@@ -607,16 +693,16 @@ func _sync_unlocked_level_to_flow() -> void:
 
 func _build_l_door_for_exit(r: Rect2) -> Array[Rect2]:
 	var thickness := 20.0
-	var gap := 28.0
+	var gap := 38.0
 
-	var door_x := clampf(r.position.x - gap - thickness + 20, 0.0, MAP_SIZE.x - thickness)
+	var door_x := clampf(r.position.x - gap - thickness + 20.0, 0.0, MAP_SIZE.x - thickness)
 	var top_y := clampf(r.position.y - gap - thickness, 0.0, MAP_SIZE.y - thickness)
 	var bottom_y := clampf(r.end.y + gap, 0.0, MAP_SIZE.y - thickness)
 	var right_edge := minf(r.end.x + gap, MAP_SIZE.x)
 
-	var top_bar := Rect2(door_x, top_y, maxf(0.0, right_edge - door_x) + 10, thickness)
-	var bottom_bar := Rect2(door_x, bottom_y, maxf(0.0, right_edge - door_x) + 10, thickness)
-	var left_bar := Rect2(door_x - 20, top_y, thickness, maxf(0.0, (bottom_y + thickness) - top_y))
+	var top_bar := Rect2(door_x, top_y, maxf(0.0, right_edge - door_x) + 10.0, thickness)
+	var bottom_bar := Rect2(door_x, bottom_y, maxf(0.0, right_edge - door_x) + 10.0, thickness)
+	var left_bar := Rect2(door_x - 20.0, top_y, thickness, maxf(0.0, (bottom_y + thickness) - top_y))
 
 	return [top_bar, left_bar, bottom_bar]
 
@@ -705,8 +791,6 @@ func _spawn_level_lights(index: int) -> void:
 	lights_container.add_child(ambient_canvas_modulate)
 	_apply_ambient_light()
 
-	# Lamp positions come from the level scene (metadata "lamps"), so each level can place
-	# them clear of its own walls. Falls back to the old defaults if a level has none.
 	var lamp_positions: Array[Vector2] = []
 	var lamp_meta: Variant = level_root.get_meta("lamps", null)
 	if lamp_meta is PackedVector2Array:
@@ -726,6 +810,7 @@ func _spawn_level_lights(index: int) -> void:
 	tex.fill_from = Vector2(0.5, 0.5)
 	tex.fill_to = Vector2(1.0, 0.5)
 
+	_static_lamp_lights.clear()
 	for pos in lamp_positions:
 		var lamp := PointLight2D.new()
 		lamp.script = LEVEL_LIGHT_SCRIPT
@@ -737,31 +822,185 @@ func _spawn_level_lights(index: int) -> void:
 		lamp.texture_scale = 1.4
 		lamp.add_to_group("lights")
 		lights_container.add_child(lamp)
+		_static_lamp_lights.append(lamp)
 
-	var exit_rect: Rect2 = level_root.get_meta("exit_rect", Rect2(1050, 50, 78, 82))
 	var alarm := PointLight2D.new()
 	alarm.script = LEVEL_LIGHT_SCRIPT
 	alarm.set("mode", 1)
 	alarm.set("base_energy", 2.1)
 	alarm.set("alarm_color", Color(1.0, 0.14, 0.14, 1.0))
 	alarm.position = Vector2(
-		clampf(exit_rect.get_center().x - 160.0, 80.0, MAP_SIZE.x - 80.0),
-		clampf(exit_rect.get_center().y, 80.0, MAP_SIZE.y - 80.0)
+		clampf(exit_area.get_center().x - 160.0, 80.0, MAP_SIZE.x - 80.0),
+		clampf(exit_area.get_center().y, 80.0, MAP_SIZE.y - 80.0)
 	)
 	alarm.texture = tex
 	alarm.texture_scale = 2.2
 	lights_container.add_child(alarm)
-	
+
 	alarm.add_to_group("lights")
 	_rebuild_stress_lights(tex)
+	_bake_level_light_map()
+	_sync_baked_light_state()
+
+func _on_day_night_toggle_pressed() -> void:
+	day_mode = not day_mode
+	ambient_light_level = 0.85 if day_mode else 0.20
+	if ambient_slider != null:
+		ambient_slider.set_value_no_signal(ambient_light_level)
+	_apply_ambient_light()
+	_save_progress()
+	SoundManager.play_ui()
+	if _is_online_server():
+		_broadcast_coop_state()
 
 func _apply_ambient_light() -> void:
-	if ambient_canvas_modulate == null or not is_instance_valid(ambient_canvas_modulate):
-		return
 	var v := clampf(ambient_light_level, 0.05, 1.0)
-	ambient_canvas_modulate.color = Color(v, v, v, 1.0)
+	var tint := Color(1.0, 0.96, 0.88, 1.0) if day_mode else Color(0.82, 0.88, 1.0, 1.0)
+
+	if ambient_canvas_modulate != null and is_instance_valid(ambient_canvas_modulate):
+		ambient_canvas_modulate.color = Color(v * tint.r, v * tint.g, v * tint.b, 1.0)
+
 	if ambient_value_label != null:
 		ambient_value_label.text = "%.2f" % v
+
+	if day_night_btn != null:
+		day_night_btn.text = "TIME OF DAY: DAY" if day_mode else "TIME OF DAY: NIGHT"
+
+	var nodes_to_sync: Array[Node] = []
+	for p in players:
+		if is_instance_valid(p):
+			nodes_to_sync.append(p)
+	for g in guards:
+		if is_instance_valid(g):
+			nodes_to_sync.append(g)
+
+	for unit in nodes_to_sync:
+		var spr := unit.get_node_or_null("Sprite2D") as CanvasItem
+		if spr != null and spr.material is ShaderMaterial:
+			var mat := spr.material as ShaderMaterial
+			mat.set_shader_parameter("ambient_color", tint)
+			mat.set_shader_parameter("ambient_strength", maxf(v, 0.15))
+
+	for guard in guards:
+		if is_instance_valid(guard):
+			guard.set("ambient_light_level", lerpf(0.25, 0.90, v))
+
+func _on_baked_light_toggle_pressed() -> void:
+	baked_light_map_enabled = not baked_light_map_enabled
+	if baked_light_map_enabled and (_baked_light_sprite == null or not is_instance_valid(_baked_light_sprite)):
+		_bake_level_light_map()
+	_sync_baked_light_state()
+	_save_progress()
+	SoundManager.play_ui()
+	if _is_online_server():
+		_broadcast_coop_state()
+
+func _sync_baked_light_state() -> void:
+	if baked_light_btn != null:
+		baked_light_btn.text = "BAKED LIGHT MAP: ON" if baked_light_map_enabled else "BAKED LIGHT MAP: OFF"
+	if _baked_light_sprite != null and is_instance_valid(_baked_light_sprite):
+		_baked_light_sprite.visible = baked_light_map_enabled
+	for lamp in _static_lamp_lights:
+		if lamp != null and is_instance_valid(lamp):
+			lamp.visible = not baked_light_map_enabled
+
+func _segment_intersects_rect(p1: Vector2, p2: Vector2, rect: Rect2) -> bool:
+	if rect.size == Vector2.ZERO:
+		return false
+	var t0 := 0.0
+	var t1 := 1.0
+	var dx := p2.x - p1.x
+	var dy := p2.y - p1.y
+	var checks := [
+		[-dx, p1.x - rect.position.x],
+		[dx, rect.end.x - p1.x],
+		[-dy, p1.y - rect.position.y],
+		[dy, rect.end.y - p1.y],
+	]
+	for pair in checks:
+		var p: float = pair[0]
+		var q: float = pair[1]
+		if absf(p) < 0.00001:
+			if q < 0.0:
+				return false
+		else:
+			var r := q / p
+			if p < 0.0:
+				if r > t1:
+					return false
+				if r > t0:
+					t0 = r
+			else:
+				if r < t0:
+					return false
+				if r < t1:
+					t1 = r
+	return t0 <= t1
+
+func _is_occluded_by_static_or_doors(from_pos: Vector2, to_pos: Vector2) -> bool:
+	for r in _base_walls:
+		if _segment_intersects_rect(from_pos, to_pos, r):
+			return true
+	for d in _get_active_door_rects():
+		if _segment_intersects_rect(from_pos, to_pos, d):
+			return true
+	return false
+
+func _bake_level_light_map() -> void:
+	if level_root == null or not is_instance_valid(level_root):
+		return
+
+	if _baked_light_sprite != null and is_instance_valid(_baked_light_sprite):
+		_baked_light_sprite.queue_free()
+		_baked_light_sprite = null
+
+	var scale_factor := 0.5
+	var w := maxi(1, int(round(MAP_SIZE.x * scale_factor)))
+	var h := maxi(1, int(round(MAP_SIZE.y * scale_factor)))
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+
+	var radius := 250.0
+	var radius_sq := radius * radius
+
+	var lamp_positions: Array[Vector2] = []
+	for lamp in _static_lamp_lights:
+		if lamp != null and is_instance_valid(lamp):
+			lamp_positions.append(lamp.position)
+
+	for y in range(h):
+		var wy := (float(y) + 0.5) / scale_factor
+		for x in range(w):
+			var wx := (float(x) + 0.5) / scale_factor
+			var world_pt := Vector2(wx, wy)
+			var acc := Color(0.0, 0.0, 0.0, 0.0)
+
+			for lp in lamp_positions:
+				var d_sq := world_pt.distance_squared_to(lp)
+				if d_sq > radius_sq:
+					continue
+				if _is_occluded_by_static_or_doors(lp, world_pt):
+					continue
+				var dist := sqrt(d_sq)
+				var falloff := pow(clampf(1.0 - dist / radius, 0.0, 1.0), 1.4)
+				var strength := falloff * 0.65
+				acc.r = minf(1.0, acc.r + strength * 1.0)
+				acc.g = minf(1.0, acc.g + strength * 0.94)
+				acc.b = minf(1.0, acc.b + strength * 0.82)
+				acc.a = minf(0.75, acc.a + strength * 0.70)
+
+			img.set_pixel(x, y, acc)
+
+	var tex := ImageTexture.create_from_image(img)
+	var spr := Sprite2D.new()
+	spr.name = "BakedLightMapSprite"
+	spr.centered = false
+	spr.texture = tex
+	spr.scale = Vector2(MAP_SIZE.x / float(w), MAP_SIZE.y / float(h))
+	spr.z_index = 1
+	spr.visible = baked_light_map_enabled
+	level_root.add_child(spr)
+	_baked_light_sprite = spr
 
 func _rebuild_stress_lights(light_tex: Texture2D = null) -> void:
 	if _stress_lights_root != null and is_instance_valid(_stress_lights_root):
@@ -770,7 +1009,6 @@ func _rebuild_stress_lights(light_tex: Texture2D = null) -> void:
 
 	if not stress_test_enabled or level_root == null or not is_instance_valid(level_root):
 		return
-		
 
 	var tex := light_tex
 	if tex == null:
@@ -819,16 +1057,23 @@ func _nearest_player(from_pos: Vector2, active_players: Array[CharacterBody2D]) 
 			best = p
 	return best
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if fps_label != null:
 		fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
 
+	# Client: tell the host this level is loaded, and keep asking until its first state arrives.
+	if CoopNetwork.is_online_active(self) and not _is_online_server() and not _got_server_state:
+		_ready_ping_timer -= delta
+		if _ready_ping_timer <= 0.0:
+			_ready_ping_timer = 0.5
+			rpc_id(1, "client_level_ready")
+
 	if esc_open or get_tree().paused:
 		return
-	if Input.is_action_just_pressed("restart") or Input.is_key_pressed(KEY_R):
-		_load_level(current_level)
+	if Input.is_action_just_pressed("restart"):
+		_request_restart()
 		return
-		
+
 	_keep_guards_out_of_exit()
 	queue_redraw()
 
@@ -841,9 +1086,14 @@ func _process(_delta: float) -> void:
 			_load_level(current_level)
 			return
 
+	var is_client_peer := CoopNetwork.is_online_active(self) and not _is_online_server()
+	for guard in guards:
+		if is_instance_valid(guard):
+			guard.set_physics_process(not is_client_peer)
+
 	var living_players: Array[CharacterBody2D] = []
 	for p in players:
-		if is_instance_valid(p) and not bool(p.get("is_eliminated")):
+		if is_instance_valid(p) and not bool(p.get("is_eliminated")) and not living_players.has(p):
 			living_players.append(p)
 
 	if living_players.is_empty():
@@ -852,26 +1102,30 @@ func _process(_delta: float) -> void:
 			for enemy in guards:
 				if is_instance_valid(enemy):
 					enemy.set_physics_process(false)
-			_go_to_end_screen(false)
+			_finish_caught()
 		return
 
 	for guard in guards:
 		if is_instance_valid(guard):
 			guard.set("target", _nearest_player(guard.global_position, living_players))
 
-	# Capture check: eliminate caught player; only fail level if no living players remain
-	for guard in guards:
-		if not is_instance_valid(guard):
-			continue
-		for p in living_players:
-			if p.global_position.distance_to(guard.global_position) < 24.0:
-				p.call("set_eliminated", true)
-				if not eliminated_players.has(p):
-					eliminated_players.append(p)
+	if not is_client_peer:
+		var any_eliminated := false
+		for guard in guards:
+			if not is_instance_valid(guard):
+				continue
+			for p in living_players:
+				if p.global_position.distance_to(guard.global_position) < 24.0:
+					p.call("set_eliminated", true)
+					if not eliminated_players.has(p):
+						eliminated_players.append(p)
+					any_eliminated = true
+		if any_eliminated and _is_online_server():
+			_broadcast_coop_state()
 
 	living_players.clear()
 	for p in players:
-		if is_instance_valid(p) and not bool(p.get("is_eliminated")):
+		if is_instance_valid(p) and not bool(p.get("is_eliminated")) and not living_players.has(p):
 			living_players.append(p)
 
 	if living_players.is_empty():
@@ -879,11 +1133,10 @@ func _process(_delta: float) -> void:
 		for enemy in guards:
 			if is_instance_valid(enemy):
 				enemy.set_physics_process(false)
-		_go_to_end_screen(false)
+		_finish_caught()
 		return
 
-	# Co-op hold switch check (either switch opens the door while held)
-	if co_op_enabled and coop_door_rect.size != Vector2.ZERO:
+	if co_op_enabled and coop_door_rect.size != Vector2.ZERO and not is_client_peer:
 		var held_now := false
 		for p in living_players:
 			var on_sw1 := coop_switch_pos != Vector2.ZERO and p.global_position.distance_to(coop_switch_pos) <= coop_switch_radius
@@ -896,94 +1149,113 @@ func _process(_delta: float) -> void:
 			SoundManager.play_switch(coop_switch_held)
 			_rebuild_active_walls_and_segments()
 			queue_redraw()
+			if _is_online_server():
+				_broadcast_coop_state()
 
-	# Key & terminal pickups for any living player
-	var pickup_radius := 28.0
-	var remaining_keys: Array[Vector2] = []
-	var keys_changed := false
-	for k_pos in key_positions:
-		var picked := false
-		for p in living_players:
-			if p.global_position.distance_to(k_pos) <= pickup_radius:
-				picked = true
-				break
-		if picked:
-			collected_keys += 1
-			keys_changed = true
-		else:
-			remaining_keys.append(k_pos)
+	if not is_client_peer:
+		var pickup_radius := 28.0
+		var remaining_keys: Array[Vector2] = []
+		var keys_changed := false
+		for k_pos in key_positions:
+			var picked := false
+			for p in living_players:
+				if p.global_position.distance_to(k_pos) <= pickup_radius:
+					picked = true
+					break
+			if picked:
+				collected_keys += 1
+				keys_changed = true
+			else:
+				remaining_keys.append(k_pos)
 
-	if keys_changed:
-		key_positions = remaining_keys
-		if not locked_doors.is_empty():
-			locked_doors.clear()
-			_sync_guard_blocked_doors()
-			door_unlocked = true
-			_rebuild_active_walls_and_segments()
-		queue_redraw()
-		SoundManager.play_pickup(false)
+		if keys_changed:
+			key_positions = remaining_keys
+			if not locked_doors.is_empty():
+				locked_doors.clear()
+				_sync_guard_blocked_doors()
+				door_unlocked = true
+				_rebuild_active_walls_and_segments()
+			queue_redraw()
+			SoundManager.play_pickup(false)
 
-	var remaining_objs: Array[Vector2] = []
-	var objs_changed := false
-	for o_pos in objective_positions:
-		var done := false
-		for p in living_players:
-			if p.global_position.distance_to(o_pos) <= pickup_radius:
-				done = true
-				break
-		if done:
-			completed_objectives += 1
-			objs_changed = true
-		else:
-			remaining_objs.append(o_pos)
+		var remaining_objs: Array[Vector2] = []
+		var objs_changed := false
+		for o_pos in objective_positions:
+			var done := false
+			for p in living_players:
+				if p.global_position.distance_to(o_pos) <= pickup_radius:
+					done = true
+					break
+			if done:
+				completed_objectives += 1
+				objs_changed = true
+			else:
+				remaining_objs.append(o_pos)
 
-	if objs_changed:
-		objective_positions = remaining_objs
-		queue_redraw()
-		SoundManager.play_pickup(true)
+		if objs_changed:
+			objective_positions = remaining_objs
+			queue_redraw()
+			SoundManager.play_pickup(true)
 
-	if keys_changed or objs_changed:
-		var diff_str := str(level_root.get_meta("difficulty", "NORMAL")) if level_root != null else "NORMAL"
-		_refresh_info_label(diff_str, LEVEL_SCENES.size())
+		if keys_changed or objs_changed:
+			var diff_str := str(level_root.get_meta("difficulty", "NORMAL")) if level_root != null else "NORMAL"
+			_refresh_info_label(diff_str, LEVEL_SCENES.size())
+			if _is_online_server():
+				_broadcast_coop_state()
 
-	# Exit check: require all living players to reach exit_area once objectives are done
 	var total_keys := collected_keys + key_positions.size()
 	var total_objs := completed_objectives + objective_positions.size()
 	var objectives_done := (collected_keys >= total_keys) and (completed_objectives >= total_objs)
 
+	var exit_check_rect := exit_area.grow(10.0)
 	var players_in_exit := 0
 	for p in living_players:
-		if exit_area.has_point(p.global_position):
+		var player_box := Rect2(p.global_position - Vector2(13.0, 13.0), Vector2(26.0, 26.0))
+		if exit_check_rect.intersects(player_box):
 			players_in_exit += 1
 
-	if players_in_exit > 0:
-		if not objectives_done:
-			status_label.text = "LOCKED EXIT — collect keys & complete terminals first"
-			return
-		elif players_in_exit >= living_players.size():
-			for pl in living_players:
-				pl.set_physics_process(false)
-			_complete_level()
-			return
+	if not is_client_peer:
+		if players_in_exit > 0:
+			if not objectives_done:
+				status_label.text = "LOCKED EXIT — collect keys & complete terminals first"
+			elif players_in_exit >= living_players.size():
+				for pl in living_players:
+					pl.set_physics_process(false)
+				if _is_online_server():
+					_broadcast_coop_state()
+					_complete_level()
+				elif not CoopNetwork.is_online_active(self):
+					_complete_level()
+				return
+			else:
+				status_label.text = "WAITING AT EXIT (%d/%d active players inside)" % [players_in_exit, living_players.size()]
 		else:
-			status_label.text = "WAITING AT EXIT (%d/%d active players inside)" % [players_in_exit, living_players.size()]
-			return
+			var chasing := false
+			var suspicious := false
+			for guard in guards:
+				if is_instance_valid(guard):
+					chasing = chasing or guard.get("state") == "CHASE"
+					suspicious = suspicious or guard.get("state") == "SUSPICIOUS"
+			if chasing:
+				status_label.text = "ALERT! A GUARD IS CHASING YOU"
+				SoundManager.play_alert()
+			elif suspicious:
+				status_label.text = "SUSPICIOUS... MOVE TO COVER"
+			else:
+				status_label.text = "UNDETECTED — complete objectives & reach the green exit"
 
-	var chasing := false
-	var suspicious := false
-	for guard in guards:
-		if is_instance_valid(guard):
-			chasing = chasing or guard.get("state") == "CHASE"
-			suspicious = suspicious or guard.get("state") == "SUSPICIOUS"
-	if chasing:
-		status_label.text = "ALERT! A GUARD IS CHASING YOU"
-		SoundManager.play_alert()
-	elif suspicious:
-		status_label.text = "SUSPICIOUS... MOVE TO COVER"
-	else:
-		status_label.text = "UNDETECTED — complete objectives & reach the green exit"
+		if _is_online_server() and status_label != null and status_label.text != _last_status_broadcast:
+			_last_status_broadcast = status_label.text
+			_broadcast_coop_state()
+
 	_keep_guards_out_of_exit()
-	
+
+	if _is_online_server():
+		_guard_sync_timer += delta
+		if _guard_sync_timer >= GUARD_SYNC_INTERVAL:
+			_guard_sync_timer = 0.0
+			_broadcast_guard_snapshot()
+
 func _is_point_lit(pos: Vector2) -> bool:
 	for p in players:
 		if is_instance_valid(p) and not bool(p.get("is_eliminated")):
@@ -1007,6 +1279,56 @@ func _is_rect_lit(rect: Rect2) -> bool:
 			if g.has_method("is_rect_in_vision") and bool(g.call("is_rect_in_vision", rect)):
 				return true
 	return false
+
+func _apply_coop_selection_to_level() -> void:
+	var flow_node := get_node_or_null("/root/GameFlow")
+	var flow_coop := bool(flow_node.get("co_op_enabled")) if flow_node != null else false
+	co_op_enabled = flow_coop or CoopNetwork.is_coop_enabled()
+	if co_op_enabled and players.size() < 2:
+		_spawn_second_player()
+	elif not co_op_enabled and players.size() > 1:
+		_remove_second_player()
+
+	var p1_auth := 1
+	var p2_auth := 1
+	if CoopNetwork.is_online_active(self) and multiplayer != null and multiplayer.multiplayer_peer != null:
+		if multiplayer.is_server():
+			var peer_ids := multiplayer.get_peers()
+			p2_auth = peer_ids[0] if not peer_ids.is_empty() else 1
+		else:
+			p2_auth = multiplayer.get_unique_id()
+
+	if players.size() > 0 and is_instance_valid(players[0]):
+		players[0].set_multiplayer_authority(p1_auth)
+		if not bool(players[0].get("is_eliminated")):
+			players[0].set_physics_process(true)
+	if players.size() > 1 and is_instance_valid(players[1]):
+		players[1].set_multiplayer_authority(p2_auth)
+		if not bool(players[1].get("is_eliminated")):
+			players[1].set_physics_process(true)
+
+func _spawn_second_player() -> void:
+	if players.is_empty() or not is_instance_valid(players[0]) or level_root == null:
+		return
+	var p1 := players[0]
+	var p2 := PLAYER_SCENE.instantiate() as CharacterBody2D
+	p2.name = "Player2"
+	p2.global_position = _safe_p2_spawn(p1.global_position)
+	p2.process_mode = Node.PROCESS_MODE_PAUSABLE
+	p2.set("player_index", 2)
+	p2.set("allow_arrow_fallback", true)
+	p2.modulate = Color(0.68, 0.88, 1.0, 1.0)
+	level_root.add_child(p2)
+	players.append(p2)
+
+func _is_online_server() -> bool:
+	return CoopNetwork.is_online_active(self) and multiplayer != null and multiplayer.multiplayer_peer != null and multiplayer.is_server()
+
+func _remove_second_player() -> void:
+	while players.size() > 1:
+		var extra: Variant = players.pop_back()
+		if extra is Node and is_instance_valid(extra):
+			(extra as Node).queue_free()
 
 func _keep_guards_out_of_exit() -> void:
 	if exit_area.size == Vector2.ZERO:
@@ -1039,23 +1361,277 @@ func _keep_guards_out_of_exit() -> void:
 		if guard is CharacterBody2D:
 			(guard as CharacterBody2D).velocity = Vector2.ZERO
 
-func _complete_level() -> void:
-	completed = true
+func _wire_level_multiplayer() -> void:
+	if multiplayer == null:
+		return
+	if not multiplayer.peer_connected.is_connected(_on_level_peer_connected):
+		multiplayer.peer_connected.connect(_on_level_peer_connected)
+	if not multiplayer.peer_disconnected.is_connected(_on_level_peer_disconnected):
+		multiplayer.peer_disconnected.connect(_on_level_peer_disconnected)
+	if not multiplayer.server_disconnected.is_connected(_on_level_server_disconnected):
+		multiplayer.server_disconnected.connect(_on_level_server_disconnected)
+
+func _on_level_peer_connected(_peer_id: int) -> void:
+	_apply_coop_selection_to_level()
+	if _is_online_server():
+		_broadcast_coop_state()
+
+func _on_level_peer_disconnected(peer_id: int) -> void:
+	if CoopNetwork.is_online_mode():
+		_show_coop_disconnect_alert("CO-OP DISCONNECTED: Peer %d disconnected." % peer_id)
+
+func _on_level_server_disconnected() -> void:
+	if CoopNetwork.is_online_mode():
+		CoopNetwork.stop_online_session(self)
+		_show_coop_disconnect_alert("CO-OP DISCONNECTED: Lost connection to host.")
+
+func _can_broadcast_level_state() -> bool:
+	if not _is_online_server():
+		return false
+	if not is_inside_tree() or completed or caught:
+		return false
+	if level_root == null or not is_instance_valid(level_root):
+		return false
+	if not _remote_ready:
+		return false # the client has not loaded this level yet
+	return true
+
+func _broadcast_coop_state() -> void:
+	if not _can_broadcast_level_state():
+		return
+	var p1 := players[0] if players.size() > 0 and is_instance_valid(players[0]) else null
+	var p2 := players[1] if players.size() > 1 and is_instance_valid(players[1]) else null
+	var state := {
+		"level_index": current_level,
+		"collected_keys": collected_keys,
+		"completed_objectives": completed_objectives,
+		"key_positions": key_positions.duplicate(),
+		"objective_positions": objective_positions.duplicate(),
+		"coop_switch_pos": coop_switch_pos,
+		"coop_switch_pos_2": coop_switch_pos_2,
+		"coop_door_rect": coop_door_rect,
+		"coop_switch_held": coop_switch_held,
+		"door_unlocked": door_unlocked,
+		"completed": completed,
+		"caught": caught,
+		"status_text": status_label.text if status_label != null else "",
+		"day_mode": day_mode,
+		"ambient_light_level": ambient_light_level,
+		"baked_light_map_enabled": baked_light_map_enabled,
+		"stress_test_enabled": stress_test_enabled,
+		"stress_light_count": stress_light_count,
+		"p1_elim": bool(p1.get("is_eliminated")) if p1 != null else false,
+		"p2_elim": bool(p2.get("is_eliminated")) if p2 != null else false,
+		"exit_area": exit_area,
+	}
+	rpc("apply_coop_state", state)
+
+@rpc("authority", "reliable")
+func apply_coop_state(state: Dictionary) -> void:
+	if _is_online_server():
+		return
+	_got_server_state = true
+	if state.has("level_index") and int(state["level_index"]) != current_level:
+		current_level = clampi(int(state["level_index"]), 0, LEVEL_SCENES.size() - 1)
+		var flow_node := get_node_or_null("/root/GameFlow")
+		if flow_node != null:
+			flow_node.set("current_level_index", current_level)
+		_load_level(current_level)
+		_got_server_state = true
+	if state.has("coop_switch_pos") and state["coop_switch_pos"] is Vector2:
+		coop_switch_pos = state["coop_switch_pos"]
+	if state.has("coop_switch_pos_2") and state["coop_switch_pos_2"] is Vector2:
+		coop_switch_pos_2 = state["coop_switch_pos_2"]
+	if state.has("coop_door_rect") and state["coop_door_rect"] is Rect2:
+		coop_door_rect = state["coop_door_rect"]
+	if state.has("collected_keys"):
+		collected_keys = int(state["collected_keys"])
+	if state.has("completed_objectives"):
+		completed_objectives = int(state["completed_objectives"])
+	if state.has("key_positions") and state["key_positions"] is Array:
+		key_positions.clear()
+		for v in state["key_positions"]:
+			if v is Vector2:
+				key_positions.append(v)
+	if state.has("objective_positions") and state["objective_positions"] is Array:
+		objective_positions.clear()
+		for v in state["objective_positions"]:
+			if v is Vector2:
+				objective_positions.append(v)
+	if state.has("door_unlocked"):
+		door_unlocked = bool(state["door_unlocked"])
+		if door_unlocked and not locked_doors.is_empty():
+			locked_doors.clear()
+			_sync_guard_blocked_doors()
+			_rebuild_active_walls_and_segments()
+	if state.has("coop_switch_held"):
+		var next_held := bool(state["coop_switch_held"])
+		if next_held != coop_switch_held:
+			coop_switch_held = next_held
+			_rebuild_active_walls_and_segments()
+	if state.has("completed"):
+		completed = bool(state["completed"])
+	if state.has("caught"):
+		caught = bool(state["caught"])
+
+	for pi in range(mini(players.size(), 2)):
+		var key := "p%d_elim" % (pi + 1)
+		if is_instance_valid(players[pi]) and state.has(key):
+			var want_elim := bool(state[key])
+			if bool(players[pi].get("is_eliminated")) != want_elim:
+				players[pi].call("set_eliminated", want_elim)
+
+	if state.has("status_text") and status_label != null:
+		status_label.text = str(state["status_text"])
+	if state.has("day_mode"):
+		day_mode = bool(state["day_mode"])
+	if state.has("ambient_light_level"):
+		ambient_light_level = float(state["ambient_light_level"])
+		if ambient_slider != null:
+			ambient_slider.set_value_no_signal(ambient_light_level)
+	if state.has("baked_light_map_enabled"):
+		var next_baked := bool(state["baked_light_map_enabled"])
+		if next_baked != baked_light_map_enabled:
+			baked_light_map_enabled = next_baked
+			if baked_light_map_enabled and (_baked_light_sprite == null or not is_instance_valid(_baked_light_sprite)):
+				_bake_level_light_map()
+			_sync_baked_light_state()
+	if state.has("stress_test_enabled") or state.has("stress_light_count"):
+		var next_stress := bool(state.get("stress_test_enabled", stress_test_enabled))
+		var next_count := int(state.get("stress_light_count", stress_light_count))
+		if next_stress != stress_test_enabled or next_count != stress_light_count:
+			stress_test_enabled = next_stress
+			stress_light_count = next_count
+			if stress_count_spin != null:
+				stress_count_spin.set_value_no_signal(float(stress_light_count))
+			if stress_toggle_btn != null:
+				stress_toggle_btn.text = "STRESS LIGHTS: OFF" if not stress_test_enabled else "STRESS LIGHTS: ON"
+			_rebuild_stress_lights()
+	_apply_ambient_light()
+
+	if state.has("exit_area") and state["exit_area"] is Rect2:
+		exit_area = state["exit_area"]
+
+	var diff_str := str(level_root.get_meta("difficulty", "NORMAL")) if level_root != null else "NORMAL"
+	_refresh_info_label(diff_str, LEVEL_SCENES.size())
+	queue_redraw()
+
+# --- online co-op helpers -------------------------------------------------
+
+@rpc("any_peer", "reliable")
+func client_level_ready() -> void:
+	if not _is_online_server():
+		return
+	var flow_node := get_node_or_null("/root/GameFlow")
+	if flow_node != null:
+		co_op_enabled = bool(flow_node.get("co_op_enabled"))
+	_remote_ready = true
+	_apply_coop_selection_to_level()
+	_broadcast_coop_state()
+
+func _broadcast_guard_snapshot() -> void:
+	if not _can_broadcast_level_state():
+		return
+	var snapshot: Array = []
+	for g in guards:
+		if is_instance_valid(g):
+			snapshot.append([
+				g.global_position,
+				g.get("velocity") if "velocity" in g else Vector2.ZERO,
+				g.get("facing") if "facing" in g else Vector2.RIGHT,
+				str(g.get("state")) if "state" in g else "PATROL",
+				float(g.get("detection")) if "detection" in g else 0.0,
+			])
+		else:
+			snapshot.append([])
+	rpc("apply_guard_snapshot", snapshot)
+
+@rpc("authority", "unreliable")
+func apply_guard_snapshot(snapshot: Array) -> void:
+	if _is_online_server() or not _got_server_state:
+		return
+	for i in range(mini(guards.size(), snapshot.size())):
+		var g := guards[i]
+		var gd: Array = snapshot[i]
+		if not is_instance_valid(g) or gd.size() < 5:
+			continue
+		g.set_physics_process(false)
+		g.global_position = g.global_position.lerp(gd[0], 0.6)
+		if "velocity" in g:
+			g.set("velocity", gd[1])
+		g.set("facing", gd[2])
+		g.set("state", str(gd[3]))
+		g.set("detection", float(gd[4]))
+		if g.has_method("refresh_remote_visuals"):
+			g.call("refresh_remote_visuals")
+
+func is_net_ready() -> bool:
+	if not CoopNetwork.is_online_active(self):
+		return true
+	return _remote_ready if _is_online_server() else _got_server_state
+
+func _request_restart() -> void:
+	if CoopNetwork.is_online_active(self):
+		if _is_online_server():
+			rpc("rpc_restart_level")
+		else:
+			rpc_id(1, "request_restart_level")
+	else:
+		_load_level(current_level)
+
+@rpc("any_peer", "reliable")
+func request_restart_level() -> void:
+	if _is_online_server():
+		rpc("rpc_restart_level")
+
+@rpc("authority", "call_local", "reliable")
+func rpc_restart_level() -> void:
+	_remote_ready = false
+	_got_server_state = false
+	_ready_ping_timer = 0.0
+	_load_level(current_level)
+
+func _finish_caught() -> void:
+	caught = true
+	for enemy in guards:
+		if is_instance_valid(enemy):
+			enemy.set_physics_process(false)
+	if CoopNetwork.is_online_active(self):
+		if _is_online_server():
+			rpc("rpc_finish_level", false)
+		return
+	rpc_finish_level(false)
+
+@rpc("authority", "call_local", "reliable")
+func rpc_finish_level(escaped: bool) -> void:
+	completed = escaped
+	caught = not escaped
 	for pl in players:
 		if is_instance_valid(pl):
 			pl.set_physics_process(false)
 	for guard in guards:
 		if is_instance_valid(guard):
 			guard.set_physics_process(false)
-	var total_levels := LEVEL_SCENES.size()
-	var next_unlocked := clampi(current_level + 2, 1, total_levels)
-	if next_unlocked > unlocked_level:
-		unlocked_level = next_unlocked
-		_save_progress()
-	SoundManager.play_win()
-	_sync_unlocked_level_to_flow()
-	_go_to_end_screen(true)
-	
+	if escaped:
+		var total_levels := LEVEL_SCENES.size()
+		var next_unlocked := clampi(current_level + 2, 1, total_levels)
+		if next_unlocked > unlocked_level:
+			unlocked_level = next_unlocked
+			_save_progress()
+		SoundManager.play_win()
+		_sync_unlocked_level_to_flow()
+	_go_to_end_screen(escaped)
+
+func _complete_level() -> void:
+	if completed:
+		return
+	completed = true
+	if CoopNetwork.is_online_active(self):
+		if _is_online_server():
+			rpc("rpc_finish_level", true)
+		return
+	rpc_finish_level(true)
+
 func _apply_master_volume() -> void:
 	var v := clampf(master_volume, 0.0, 1.0)
 	var bus_idx := AudioServer.get_bus_index(&"Master")
@@ -1083,20 +1659,25 @@ func _load_progress() -> void:
 	if config.load(SAVE_PATH) == OK:
 		unlocked_level = clampi(int(config.get_value("progress", "unlocked_level", 1)), 1, LEVEL_SCENES.size())
 		ambient_light_level = clampf(float(config.get_value("settings", "ambient_light_level", ambient_light_level)), 0.05, 1.0)
+		day_mode = bool(config.get_value("settings", "day_mode", false))
+		baked_light_map_enabled = bool(config.get_value("settings", "baked_light_map_enabled", false))
 	if ambient_slider != null:
 		ambient_slider.set_value_no_signal(ambient_light_level)
 	if ambient_value_label != null:
 		ambient_value_label.text = "%.2f" % ambient_light_level
 	master_volume = clampf(float(config.get_value("settings", "master_volume", master_volume)), 0.0, 1.0)
 	_apply_master_volume()
+	_sync_baked_light_state()
 
 func _save_progress() -> void:
 	var config := ConfigFile.new()
 	config.load(SAVE_PATH)
 	config.set_value("progress", "unlocked_level", unlocked_level)
 	config.set_value("settings", "ambient_light_level", ambient_light_level)
-	config.save(SAVE_PATH)
+	config.set_value("settings", "day_mode", day_mode)
+	config.set_value("settings", "baked_light_map_enabled", baked_light_map_enabled)
 	config.set_value("settings", "master_volume", master_volume)
+	config.save(SAVE_PATH)
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, MAP_SIZE), Color("#111923"))

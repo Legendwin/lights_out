@@ -216,9 +216,9 @@ detection_rate = 1.4
 [node name="Guard4" parent="Guards" unique_id=1606054099 instance=ExtResource("1_guard")]
 guard_type = 6
 bar_offset_y = -56.0
-position = Vector2(980, 240)
-patrol_points = PackedVector2Array(980, 150, 1105, 150, 1105, 320, 980, 320)
-patrol_speed = 160.0
+position = Vector2(990, 265)
+patrol_points = PackedVector2Array(985, 250, 1015, 250, 1015, 340, 985, 340)
+patrol_speed = 145.0
 chase_speed = 265.0
 view_distance = 390.0
 detection_rate = 1.45

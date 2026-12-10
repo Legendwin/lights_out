@@ -9,8 +9,8 @@ extends CharacterBody2D
 @export var bounds_rect: Rect2 = Rect2(0, 0, 1152, 648)
 @export var boundary_margin: float = 14.0
 @export var sprite_angle_offset: float = 0.0
-@export_range(1, 6) var character_type: int = 3 # Town Guards character for player 1 (3 = Archer)
-@export_range(1, 6) var p2_character_type: int = 5 # Town Guards character for player 2 (5 = Captain)
+@export_range(1, 6) var character_type: int = 3
+@export_range(1, 6) var p2_character_type: int = 5
 @export var sprint_ring_radius: float = 15.0
 @export var sprint_ring_offset: Vector2 = Vector2(0.0, 16.0)
 @export var sprint_ring_color: Color = Color(0.25, 0.72, 1.0, 0.85)
@@ -34,6 +34,9 @@ var _is_sprinting := false
 var is_eliminated := false
 var allow_arrow_fallback: bool = true
 var _step_dist: float = 0.0
+var _net_sync_timer: float = 0.0
+const NET_SYNC_INTERVAL := 0.06
+var _was_moving: bool = false
 
 func _ready() -> void:
 	_animator = sprite as SheetAnimator
@@ -74,9 +77,9 @@ func _register_key_action(action_name: StringName, keycode: Key) -> void:
 		ev.keycode = keycode
 		ev.physical_keycode = keycode
 		InputMap.action_add_event(action_name, ev)
-		
+
 func _unhandled_input(event: InputEvent) -> void:
-	if is_eliminated:
+	if is_eliminated or not _is_locally_controlled():
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == torch_toggle_keycode:
 		torch_enabled = not torch_enabled
@@ -88,8 +91,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif sm.has_method("play_ui"):
 				sm.call("play_ui")
 		queue_redraw()
+		if _can_send_online_state():
+			_net_sync_timer = 0.0
+			_send_online_player_state_rpc(true)
 
 func _physics_process(delta: float) -> void:
+	if CoopNetwork.is_online_active(self) and not _is_locally_controlled():
+		_sync_torch_light()
+		_rebuild_torch_polygon()
+		queue_redraw()
+		return
+
 	var input_dir := Vector2.ZERO
 	var wants_sprint := false
 
@@ -121,7 +133,7 @@ func _physics_process(delta: float) -> void:
 	velocity = input_dir * speed
 	var prev_pos := global_position
 	move_and_slide()
-	
+
 	if enable_footsteps and not is_eliminated:
 		var moved := global_position.distance_to(prev_pos)
 		if moved > 0.25 and velocity.length() > 10.0:
@@ -135,7 +147,6 @@ func _physics_process(delta: float) -> void:
 		else:
 			_step_dist = 0.0
 
-	# Keep player strictly within level boundaries
 	global_position = Vector2(
 		clampf(global_position.x, bounds_rect.position.x + boundary_margin, bounds_rect.end.x - boundary_margin),
 		clampf(global_position.y, bounds_rect.position.y + boundary_margin, bounds_rect.end.y - boundary_margin)
@@ -144,10 +155,19 @@ func _physics_process(delta: float) -> void:
 	_sync_torch_light()
 	_rebuild_torch_polygon()
 	queue_redraw()
+	_sync_online_player_state(delta)
+
+	var moving_now := velocity.length() >= 1.0
+	if _was_moving and not moving_now and _can_send_online_state():
+		_net_sync_timer = 0.0
+		_send_online_player_state_rpc(true)
+	_was_moving = moving_now
 
 func _rebuild_torch_polygon() -> void:
 	_torch_poly.clear()
 	_torch_poly.append(Vector2.ZERO)
+	if not is_inside_tree() or get_world_2d() == null:
+		return
 
 	var segments := 20
 	var half_cone := deg_to_rad(torch_cone_degrees * 0.5)
@@ -168,7 +188,7 @@ func _rebuild_torch_polygon() -> void:
 			end_pt = hit.position
 
 		_torch_poly.append(to_local(end_pt))
-		
+
 func _create_cone_light_texture(cone_degrees: float, size: int = 256) -> ImageTexture:
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var center := Vector2(size * 0.5, size * 0.5)
@@ -207,7 +227,7 @@ func _sync_torch_light() -> void:
 	torch_light.color = torch_light_color
 	torch_light.rotation = 0.0
 	torch_light.enabled = (not is_eliminated) and torch_enabled
-		
+
 func get_torch_world_polygon() -> PackedVector2Array:
 	var poly := PackedVector2Array()
 	for pt in _torch_poly:
@@ -227,7 +247,6 @@ func is_point_in_torch(world_pt: Vector2) -> bool:
 	var poly := get_torch_world_polygon()
 	if Geometry2D.is_point_in_polygon(world_pt, poly):
 		return true
-	# Also check small offsets around world_pt so edge hits near raycast stops still light up
 	for offset in [Vector2(4, 0), Vector2(-4, 0), Vector2(0, 4), Vector2(0, -4)]:
 		if Geometry2D.is_point_in_polygon(world_pt + offset, poly):
 			return true
@@ -266,6 +285,94 @@ func set_eliminated(value: bool) -> void:
 		col.set_deferred("disabled", value)
 	queue_redraw()
 	_sync_torch_light()
+
+func _get_torch_enabled() -> bool:
+	return torch_enabled
+
+func _set_torch_enabled(on: bool) -> void:
+	if torch_enabled == on:
+		return
+	torch_enabled = on
+	_sync_torch_light()
+	queue_redraw()
+
+func _get_facing_vector() -> Vector2:
+	return facing
+
+func _set_facing_vector(vec: Vector2) -> void:
+	if vec.length_squared() > 0.0001:
+		facing = vec.normalized()
+		rotation = facing.angle() + sprite_angle_offset
+
+func _is_locally_controlled() -> bool:
+	if not CoopNetwork.is_online_active(self):
+		return true
+	if multiplayer == null or multiplayer.multiplayer_peer == null:
+		return true
+	return is_multiplayer_authority()
+
+func _can_send_online_state() -> bool:
+	if is_eliminated or not is_inside_tree() or not CoopNetwork.is_online_active(self):
+		return false
+	if not _is_locally_controlled():
+		return false
+	var parent_node := get_parent()
+	if parent_node == null or not is_instance_valid(parent_node) or parent_node.name != &"ActiveLevel":
+		return false
+	var cur_scene := get_tree().current_scene
+	if cur_scene == null or not is_instance_valid(cur_scene):
+		return false
+	if cur_scene.has_method("is_net_ready") and not bool(cur_scene.call("is_net_ready")):
+		return false
+	return true
+
+func _sync_online_player_state(delta: float) -> void:
+	if not _can_send_online_state():
+		return
+	_net_sync_timer += delta
+	if _net_sync_timer < NET_SYNC_INTERVAL:
+		return
+	_net_sync_timer = 0.0
+	_send_online_player_state_rpc(false)
+
+func _send_online_player_state_rpc(reliable: bool = false) -> void:
+	var torch_on := _get_torch_enabled()
+	var face_vec := _get_facing_vector()
+	if reliable:
+		rpc("apply_remote_player_state_reliable", global_position, velocity, face_vec, torch_on, is_eliminated)
+	else:
+		rpc("apply_remote_player_state", global_position, velocity, face_vec, torch_on, is_eliminated)
+
+@rpc("any_peer", "reliable")
+func apply_remote_player_state_reliable(pos: Vector2, vel: Vector2, face_vec: Vector2, torch_on: bool, eliminated: bool) -> void:
+	apply_remote_player_state(pos, vel, face_vec, torch_on, eliminated)
+
+@rpc("any_peer", "unreliable")
+func apply_remote_player_state(pos: Vector2, vel: Vector2, face_vec: Vector2, torch_on: bool, eliminated: bool) -> void:
+	if _is_locally_controlled():
+		return
+	if multiplayer != null and multiplayer.multiplayer_peer != null:
+		var sender := multiplayer.get_remote_sender_id()
+		if sender != 0 and sender == multiplayer.get_unique_id():
+			return
+	if eliminated != is_eliminated:
+		set_eliminated(eliminated)
+	if is_eliminated:
+		return
+	velocity = vel
+	if vel.length() < 5.0 or global_position.distance_to(pos) < 20.0:
+		global_position = pos
+	else:
+		global_position = global_position.lerp(pos, 0.85)
+	_set_facing_vector(face_vec)
+	_set_torch_enabled(torch_on)
+	_sync_torch_light()
+	_rebuild_torch_polygon()
+	queue_redraw()
+
+@rpc("any_peer", "reliable")
+func sync_reliable_player_state(pos: Vector2, vel: Vector2, face_vec: Vector2, torch_on: bool, eliminated: bool) -> void:
+	apply_remote_player_state(pos, vel, face_vec, torch_on, eliminated)
 
 func _draw() -> void:
 	if torch_enabled and _torch_poly.size() >= 3:
